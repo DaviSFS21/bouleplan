@@ -13,6 +13,9 @@ import {
   blockerMessage,
   plannerMessage,
   introspectionMessage,
+  accountNameMessage,
+  signInMessage,
+  startEmailMessage,
 } from './messages';
 import { ApiError } from './problem';
 
@@ -221,6 +224,54 @@ describe('introspectionMessage', () => {
   it('uses the fallback for errors that are not ApiError', () => {
     expect(introspectionMessage(new TypeError('x'), 'close')).toBe(
       'Não foi possível fechar o Introspecto. Tente de novo.',
+    );
+  });
+});
+
+describe('sign-in messages', () => {
+  it.each([
+    ['auth.code.invalid', 'Esse código ou link não é válido. Confira e tente de novo.'],
+    ['auth.code.expired', 'Esse código ou link expirou. Peça um novo.'],
+    ['auth.rate-limited', 'Muitas tentativas. Espere alguns minutos e tente de novo.'],
+    ['http.429', 'Muitas tentativas. Espere alguns minutos e tente de novo.'],
+    ['auth.origin', 'Não foi possível confirmar a origem do pedido. Recarregue a página.'],
+    ['http.500', 'Não foi possível entrar. Tente de novo.'],
+  ])('maps %s when verifying to its pt-BR message', (code, message) => {
+    expect(signInMessage(failure(code))).toBe(message);
+  });
+
+  it('falls back when the failure is not an API error', () => {
+    expect(signInMessage(new TypeError('network'))).toBe('Não foi possível entrar. Tente de novo.');
+  });
+
+  it.each([
+    ['auth.email.invalid', 'Confira o e-mail: ele parece incompleto.'],
+    ['auth.rate-limited', 'Muitas tentativas. Espere alguns minutos e tente de novo.'],
+    ['http.500', 'Não foi possível enviar o link. Tente de novo.'],
+  ])('maps %s when asking for a link', (code, message) => {
+    expect(startEmailMessage(failure(code))).toBe(message);
+  });
+
+  it('falls back when asking for a link fails without an API error', () => {
+    expect(startEmailMessage(new TypeError('network'))).toBe(
+      'Não foi possível enviar o link. Tente de novo.',
+    );
+  });
+});
+
+describe('accountNameMessage', () => {
+  it.each([
+    ['account.name.blank', 'Informe como podemos te chamar.'],
+    ['account.name.too-long', 'Use no máximo 120 caracteres.'],
+    ['account.name.invalid-characters', 'O nome tem caracteres inválidos.'],
+    ['http.500', 'Não foi possível salvar o nome. Tente de novo.'],
+  ])('maps %s to its pt-BR message', (code, message) => {
+    expect(accountNameMessage(failure(code))).toBe(message);
+  });
+
+  it('falls back when the failure is not an API error', () => {
+    expect(accountNameMessage(new TypeError('network'))).toBe(
+      'Não foi possível salvar o nome. Tente de novo.',
     );
   });
 });

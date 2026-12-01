@@ -4,14 +4,18 @@ interface Created {
   id: string;
 }
 
+// The API refuses unsafe requests without an Origin, which a browser would add.
+const ORIGIN = new URL(process.env.E2E_BASE_URL ?? 'http://localhost:3000').origin;
+const headers = { origin: ORIGIN };
+
 async function post<T>(request: APIRequestContext, path: string, data: object): Promise<T> {
-  const response = await request.post(`/api${path}`, { data });
+  const response = await request.post(`/api${path}`, { data, headers });
   if (!response.ok()) throw new Error(`POST ${path} answered ${String(response.status())}`);
   return (await response.json()) as T;
 }
 
 async function patch(request: APIRequestContext, path: string, data: object): Promise<void> {
-  const response = await request.patch(`/api${path}`, { data });
+  const response = await request.patch(`/api${path}`, { data, headers });
   if (!response.ok()) throw new Error(`PATCH ${path} answered ${String(response.status())}`);
 }
 

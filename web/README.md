@@ -27,6 +27,8 @@ Opens at <http://localhost:3000>.
 | --------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `API_URL` | `http://localhost:8080` | Backend base URL, read at runtime. The route handler in `src/app/api/[...path]/route.ts` proxies `/api/*` to `${API_URL}/*`, so the browser only talks to the same origin. |
 
+The proxy forwards `Cookie`, `Origin`, `User-Agent` and `X-Forwarded-For` (Next.js fills the last one with the client address when no edge proxy sent it), returns every `Set-Cookie` of the API and passes redirects through untouched (Google sign-in). It answers 404 for the API's management paths: only `/q/health/*` is reachable.
+
 ## Design system
 
 - Source of truth: `design-system/tokens.json` (Bouléplan Design System). Never edit `src/styles/tokens.css` by hand.
@@ -46,6 +48,13 @@ Opens at <http://localhost:3000>.
 - `src/api/client.ts` is a typed `openapi-fetch` client on `/api`. Problem responses (`application/problem+json`) become an `ApiError` carrying `detail`.
 - Tests mock HTTP with `msw` (`src/test/server.ts`, started in `vitest.setup.ts`); unmocked requests fail the test.
 
+## Accounts
+
+- There are no passwords: `/entrar` signs in with a one-time link or 6-digit code sent by email, or with Google when `GET /auth/config` says it is on. The link opens `/entrar/confirmar?token=`, which only signs in when the visitor presses "Entrar", because email scanners open links. A first sign-in asks "Como podemos te chamar?" before the board.
+- `src/proxy.ts` (the Next.js 16 name for middleware) redirects every app route to `/entrar?volta=<path>` when the `__Host-bp_session` cookie is absent. It only checks presence; the API is the real gate, and any API call answering 401 sends the browser to `/entrar` too (`src/api/client.ts`). The sign-in pages render without the header and navigation.
+- The header's reserved area holds the account menu (an avatar with the initial; name, email, "Minha conta" and "Sair"), in the compact top bar on phones. `/conta` renames the account, signs out of every device and deletes the account after a confirmation: the API purges it after 30 days and signing in again cancels the deletion.
+- `src/api/auth.ts` holds the hooks, `src/components/auth/` the sign-in screens and `src/components/account/` the menu and the account page. After signing in or out the app does a full navigation, so nothing cached from the other session survives. The return path (`volta`) is accepted only when it is a path of this app.
+
 ## Screens
 
 - `/` is the board (Quadro) and `/semana?semana=YYYY-MM-DD` the weekly planner (Semana). Both open the task panel through `?tarefa=<id>`.
@@ -53,6 +62,12 @@ Opens at <http://localhost:3000>.
 - The planner drags with `@dnd-kit/core` (pointer only); the drop rules are pure functions in `src/components/planner/planner-drop.ts`.
 - The week draws the whole day (0h to 24h) and opens on the focal hours, 8h to 21h; the hours outside are shaded and deadline lines sit at 21h. A click or Enter on a block opens its edit popover (day, start and end), which saves through the same optimistic move as a drag.
 - Dates are chosen in a calendar built on `react-day-picker` (`src/components/date-picker/`), a popover on a desktop and a sheet on a phone; there is no native date input.
+
+## End-to-end tests
+
+- `e2e/global-setup.ts` signs in as the owner (`E2E_OWNER_EMAIL`, default `owner@example.test`, the account the API seeds from `BOULEPLAN_OWNER_EMAIL`) with the code it reads from Mailpit (`MAILPIT_URL`) and saves the session to `e2e/.auth/owner.json` (git-ignored), which every spec reuses.
+- `resetDatabase` keeps the owner and its sessions and deletes every other account, so specs sign in as `ana@example.test` and `bruno@example.test` (both invited) in their own contexts (`e2e/accounts.ts`). Requests from the specs' API helpers carry an `Origin`, as a browser would.
+- The API trusts `X-Forwarded-For` from the local web server, so each sign-in sends its own address and the per-address limits never trip a test run.
 
 ## Checks
 

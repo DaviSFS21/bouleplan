@@ -45,7 +45,14 @@ export interface ActionMenuGroup {
   items: readonly ActionMenuRadio[];
 }
 
-export type ActionMenuEntry = ActionMenuItem | ActionMenuGroup | { separator: true };
+// Names whose menu it is; not a choice, so arrow keys skip it.
+export interface ActionMenuHeading {
+  heading: string;
+  detail?: string;
+}
+
+export type ActionMenuEntry =
+  ActionMenuItem | ActionMenuGroup | ActionMenuHeading | { separator: true };
 
 interface ActionMenuProps {
   label: string;
@@ -223,6 +230,17 @@ export function ActionMenu({ label, items, trigger: custom }: Readonly<ActionMen
                       role="separator"
                       className={styles.separator}
                     />
+                  ) : 'heading' in entry ? (
+                    <div
+                      key={`heading-${entry.heading}`}
+                      role="presentation"
+                      className={styles.heading}
+                    >
+                      <span className={styles.headingTitle}>{entry.heading}</span>
+                      {entry.detail ? (
+                        <span className={styles.headingDetail}>{entry.detail}</span>
+                      ) : null}
+                    </div>
                   ) : 'group' in entry ? (
                     <div key={`group-${entry.group}`} role="group" aria-label={entry.group}>
                       <div className={styles.section} aria-hidden="true">
