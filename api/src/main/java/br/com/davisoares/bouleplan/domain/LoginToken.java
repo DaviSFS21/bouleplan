@@ -68,7 +68,7 @@ public class LoginToken extends PanacheEntityBase {
     return Secrets.sha256(email + ":" + rawCode);
   }
 
-  /** Checks the link token. */
+  /** Checks the link token; wrong code guesses never void the link. */
   public void useByLink(OffsetDateTime now) {
     requireOpen(now);
     usedAt = now;
@@ -77,6 +77,9 @@ public class LoginToken extends PanacheEntityBase {
   /** Checks the code; a wrong one counts as an attempt. */
   public void useByCode(String rawCode, OffsetDateTime now) {
     requireOpen(now);
+    if (attempts >= MAX_ATTEMPTS) {
+      throw AuthFailedException.invalid();
+    }
     if (!Secrets.sameHash(codeHash, hashOf(email, rawCode))) {
       attempts++;
       throw AuthFailedException.invalid();
@@ -85,18 +88,11 @@ public class LoginToken extends PanacheEntityBase {
   }
 
   private void requireOpen(OffsetDateTime now) {
-    if (usedAt != null || attempts >= MAX_ATTEMPTS) {
+    if (usedAt != null) {
       throw AuthFailedException.invalid();
     }
     if (!expiresAt.isAfter(now)) {
       throw AuthFailedException.expired();
-    }
-  }
-
-  /** Voids an unused token, as a newer one replaces it. */
-  public void invalidate(OffsetDateTime now) {
-    if (usedAt == null) {
-      usedAt = now;
     }
   }
 

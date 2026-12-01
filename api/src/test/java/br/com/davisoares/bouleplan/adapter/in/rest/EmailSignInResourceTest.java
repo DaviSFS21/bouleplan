@@ -14,14 +14,23 @@ import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 @SuppressWarnings({
   "PMD.TooManyMethods",
-  "PMD.AvoidDuplicateLiterals"
-}) // one test per rule of the sign-in
+  "PMD.AvoidDuplicateLiterals",
+  "PMD.DoNotUseThreads",
+  "PMD.AvoidInstantiatingObjectsInLoops",
+  "PMD.AvoidUsingHardCodedIP"
+}) // one test per rule of the sign-in; the race tests start threads and the addresses are cases
 @QuarkusTest
 @Anonymous
 class EmailSignInResourceTest {
@@ -92,7 +101,7 @@ class EmailSignInResourceTest {
     assertThat(cookie)
         .startsWith("__Host-bp_session=")
         .contains("HttpOnly", "Secure", "SameSite=Lax", "Path=/", "Max-Age=2592000")
-        .doesNotContain("Domain");
+        .doesNotContain("Domain", "Version");
     given()
         .cookie(AuthApi.SESSION_COOKIE, response.getCookie(AuthApi.SESSION_COOKIE))
         .get("/auth/me")
@@ -136,8 +145,8 @@ class EmailSignInResourceTest {
   }
 
   @Test
-  @DisplayName("a new email voids the previous token and code")
-  void newEmailVoidsThePrevious() {
+  @DisplayName("a new email replaces the code but leaves the previous link valid")
+  void newEmailReplacesTheCode() {
     String email = TestUsers.create("Known", AuthApi.freshEmail()).email();
     String address = AuthApi.freshAddress();
     AuthApi.start(email, address);
@@ -145,8 +154,9 @@ class EmailSignInResourceTest {
     AuthApi.start(email, address);
     AuthApi.Sent second = AuthApi.awaitMail(mailbox, email, 2);
 
-    AuthApi.verifyToken(first.token(), address).then().statusCode(400);
-    AuthApi.verifyToken(second.token(), address).then().statusCode(200);
+    AuthApi.verifyCode(email, first.code(), address).then().statusCode(400);
+    AuthApi.verifyCode(email, second.code(), address).then().statusCode(200);
+    AuthApi.verifyToken(first.token(), address).then().statusCode(200);
   }
 
   @Test
@@ -169,7 +179,7 @@ class EmailSignInResourceTest {
   }
 
   @Test
-  @DisplayName("five wrong codes lock the token, even for the right code")
+  @DisplayName("five wrong codes lock the code, even the right one, but the link still works")
   void fiveAttempts() {
     String email = TestUsers.create("Known", AuthApi.freshEmail()).email();
     String address = AuthApi.freshAddress();
@@ -185,7 +195,32 @@ class EmailSignInResourceTest {
         .then()
         .statusCode(400)
         .body("code", equalTo(AuthApi.CODE_INVALID));
-    AuthApi.verifyToken(sent.token(), address).then().statusCode(400);
+    AuthApi.verifyToken(sent.token(), address).then().statusCode(200);
+  }
+
+  @Test
+  @DisplayName("ten wrong codes in a day, over any tokens, refuse every code but not the link")
+  void failedCodeBudget() {
+    String email = TestUsers.create("Known", AuthApi.freshEmail()).email();
+    AuthApi.start(email, AuthApi.freshAddress());
+    final AuthApi.Sent first = AuthApi.awaitMail(mailbox, email, 1);
+    AuthApi.start(email, AuthApi.freshAddress());
+    String wrong =
+        "000000".equals(AuthApi.awaitMail(mailbox, email, 2).code()) ? "111111" : "000000";
+    for (int i = 0; i < 5; i++) {
+      AuthApi.verifyCode(email, wrong, AuthApi.freshAddress()).then().statusCode(400);
+    }
+    AuthApi.start(email, AuthApi.freshAddress());
+    AuthApi.Sent third = AuthApi.awaitMail(mailbox, email, 3);
+    for (int i = 0; i < 5; i++) {
+      AuthApi.verifyCode(email, wrong, AuthApi.freshAddress()).then().statusCode(400);
+    }
+
+    AuthApi.verifyCode(email, third.code(), AuthApi.freshAddress())
+        .then()
+        .statusCode(400)
+        .body("code", equalTo(AuthApi.CODE_INVALID));
+    AuthApi.verifyToken(first.token(), AuthApi.freshAddress()).then().statusCode(200);
   }
 
   @Test
@@ -310,5 +345,77 @@ class EmailSignInResourceTest {
     AuthApi.signedInAs(user.email(), mailbox).then().statusCode(200);
 
     assertThat(TestTokens.deletionRequested(user.id())).isFalse();
+  }
+
+  @Test
+  @DisplayName("every X-Forwarded-For line counts: a forged first line does not escape the limit")
+  void allForwardedLinesAreRead() {
+    String address = AuthApi.freshAddress();
+    for (int i = 0; i < 20; i++) {
+      AuthApi.startViaLines(AuthApi.freshEmail(), "198.51.100." + i, address)
+          .then()
+          .statusCode(202);
+    }
+
+    AuthApi.startViaLines(AuthApi.freshEmail(), "203.0.113.7", address).then().statusCode(429);
+  }
+
+  @Test
+  @DisplayName("twenty starts for one address at once: no error, and the limit is exact")
+  void concurrentStartsAreSerialized() throws Exception {
+    String email = TestUsers.create("Known", AuthApi.freshEmail()).email();
+    ExecutorService pool = Executors.newFixedThreadPool(20);
+    CountDownLatch go = new CountDownLatch(1);
+    try {
+      List<Future<Integer>> answers = new ArrayList<>();
+      for (int i = 0; i < 20; i++) {
+        String address = AuthApi.freshAddress();
+        answers.add(
+            pool.submit(() -> {
+              go.await();
+              return AuthApi.start(email, address).statusCode();
+            }));
+      }
+      go.countDown();
+      List<Integer> statuses = new ArrayList<>();
+      for (Future<Integer> answer : answers) {
+        statuses.add(answer.get());
+      }
+
+      assertThat(statuses).containsOnly(202, 429);
+      assertThat(statuses.stream().filter(status -> status == 202).count()).isEqualTo(5);
+      assertThat(TestTokens.tokenRows(email)).isEqualTo(5);
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
+  @Test
+  @DisplayName("two verifications of the same code at once: exactly one signs in")
+  void racingVerifications() throws Exception {
+    for (int round = 0; round < 3; round++) {
+      String email = TestUsers.create("Known", AuthApi.freshEmail()).email();
+      AuthApi.start(email, AuthApi.freshAddress());
+      AuthApi.Sent sent = AuthApi.awaitMail(mailbox, email, 1);
+      ExecutorService pool = Executors.newFixedThreadPool(2);
+      CountDownLatch go = new CountDownLatch(1);
+      try {
+        List<Future<Integer>> answers = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+          String address = AuthApi.freshAddress();
+          answers.add(
+              pool.submit(() -> {
+                go.await();
+                return AuthApi.verifyCode(email, sent.code(), address).statusCode();
+              }));
+        }
+        go.countDown();
+        List<Integer> statuses = List.of(answers.get(0).get(), answers.get(1).get());
+
+        assertThat(statuses).containsExactlyInAnyOrder(200, 400);
+      } finally {
+        pool.shutdownNow();
+      }
+    }
   }
 }

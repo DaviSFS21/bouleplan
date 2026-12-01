@@ -2,20 +2,33 @@ package br.com.davisoares.bouleplan.adapter.out.mail;
 
 import br.com.davisoares.bouleplan.application.port.out.SignInMailer;
 import io.quarkus.mailer.Mail;
-import io.quarkus.mailer.reactive.ReactiveMailer;
+import io.quarkus.mailer.Mailer;
+import io.smallrye.mutiny.infrastructure.Infrastructure;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Event;
+import jakarta.enterprise.event.Observes;
+import jakarta.enterprise.event.TransactionPhase;
 import org.jboss.logging.Logger;
 
-/** Sends the sign-in email through the configured SMTP server, without waiting for it. */
+/**
+ * Sends the sign-in email through the configured SMTP server. It waits for the commit of the
+ * transaction that stored the token, and then sends from a worker thread with no transaction, so a
+ * slow or failing mail server never changes the answer of the request.
+ */
 @ApplicationScoped
 public class SmtpSignInMailer implements SignInMailer {
 
   private static final Logger LOG = Logger.getLogger(SmtpSignInMailer.class);
 
-  private final ReactiveMailer mailer;
+  private final Event<PendingMail> events;
+  private final Mailer mailer;
 
-  /** Wires the mailer. */
-  public SmtpSignInMailer(ReactiveMailer mailer) {
+  /** An email waiting for the commit of the transaction that fired it. */
+  record PendingMail(Mail mail) {}
+
+  /** Wires the event source and the mailer. */
+  public SmtpSignInMailer(Event<PendingMail> events, Mailer mailer) {
+    this.events = events;
     this.mailer = mailer;
   }
 
@@ -24,10 +37,19 @@ public class SmtpSignInMailer implements SignInMailer {
     Mail mail =
         Mail.withText(email, SignInEmail.SUBJECT, SignInEmail.text(link, code))
             .setHtml(SignInEmail.html(link, code));
-    // Not waiting keeps the response time the same whether or not an email is sent.
-    mailer
-        .send(mail)
-        .subscribe()
-        .with(done -> {}, failure -> LOG.error("Sign-in email failed", failure));
+    events.fire(new PendingMail(mail));
+  }
+
+  void afterCommit(@Observes(during = TransactionPhase.AFTER_SUCCESS) PendingMail pending) {
+    Infrastructure.getDefaultWorkerPool().execute(() -> deliver(pending.mail()));
+  }
+
+  @SuppressWarnings("PMD.AvoidCatchingGenericException") // any mail failure is only logged
+  private void deliver(Mail mail) {
+    try {
+      mailer.send(mail);
+    } catch (RuntimeException e) {
+      LOG.error("Sign-in email failed", e);
+    }
   }
 }

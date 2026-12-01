@@ -14,6 +14,7 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
@@ -150,7 +151,7 @@ public class AuthResource {
             ? emailSignIn.verifyToken(verification.token(), client)
             : emailSignIn.verifyCode(verification.email(), verification.code(), client);
     return Response.ok(new SignInResponse(UserResponse.from(result.user()), result.created()))
-        .cookie(SessionCookies.sessionCookie(result.sessionToken()))
+        .header(HttpHeaders.SET_COOKIE, SessionCookies.sessionCookie(result.sessionToken()))
         .build();
   }
 
@@ -191,7 +192,9 @@ public class AuthResource {
               schema = @Schema(implementation = Problem.class)))
   public Response signOut(@CookieParam(SessionCookies.SESSION) String sessionToken) {
     sessions.signOut(sessionToken);
-    return Response.noContent().cookie(SessionCookies.clearSessionCookie()).build();
+    return Response.noContent()
+        .header(HttpHeaders.SET_COOKIE, SessionCookies.clearSessionCookie())
+        .build();
   }
 
   /** Ends every session of the account. */
@@ -210,6 +213,8 @@ public class AuthResource {
               schema = @Schema(implementation = Problem.class)))
   public Response signOutEverywhere() {
     sessions.signOutEverywhere();
-    return Response.noContent().cookie(SessionCookies.clearSessionCookie()).build();
+    return Response.noContent()
+        .header(HttpHeaders.SET_COOKIE, SessionCookies.clearSessionCookie())
+        .build();
   }
 }

@@ -19,8 +19,11 @@ public interface LoginTokenRepository {
   /** How many tokens were issued to the email since {@code since}. */
   long countCreatedSince(String email, OffsetDateTime since);
 
-  /** Voids the unused tokens of the email. */
-  void invalidateOpen(String email, OffsetDateTime now);
+  /** Wrong codes guessed, over all tokens issued to the email since {@code since}. */
+  long sumAttemptsSince(String email, OffsetDateTime since);
+
+  /** Removes every token issued to the email. */
+  void deleteByEmail(String email);
 
   /** Removes the tokens issued before the cutoff; returns how many. */
   long deleteCreatedBefore(OffsetDateTime cutoff);

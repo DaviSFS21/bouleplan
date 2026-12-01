@@ -11,6 +11,7 @@ import io.restassured.http.ContentType;
 import io.restassured.path.json.JsonPath;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -46,8 +47,7 @@ class AuthProtectionTest {
     paths.forEach((path, methods) ->
         methods.keySet().stream()
             .filter(method -> !"parameters".equals(method))
-            .forEach(
-                method -> operations.add(method.toUpperCase(java.util.Locale.ROOT) + " " + path)));
+            .forEach(method -> operations.add(method.toUpperCase(Locale.ROOT) + " " + path)));
     return operations;
   }
 

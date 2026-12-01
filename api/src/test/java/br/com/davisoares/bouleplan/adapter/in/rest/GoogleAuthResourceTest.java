@@ -13,8 +13,14 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.jose4j.jwt.JwtClaims;
@@ -26,8 +32,10 @@ import org.junit.jupiter.api.Test;
 
 @SuppressWarnings({
   "PMD.TooManyMethods",
-  "PMD.AvoidDuplicateLiterals"
-}) // one test per step and failure of the flow
+  "PMD.AvoidDuplicateLiterals",
+  "PMD.DoNotUseThreads",
+  "PMD.SignatureDeclareThrowsException"
+}) // one test per step and failure of the flow; the race test starts threads
 @QuarkusTest
 @Anonymous
 class GoogleAuthResourceTest {
@@ -199,6 +207,8 @@ class GoogleAuthResourceTest {
     assertRejected("s6", claims -> claims.setClaim("email_verified", false));
     assertRejected("s7", claims -> claims.unsetClaim("sub"));
     assertRejected("s8", claims -> claims.setClaim("email_verified", "true"));
+    assertRejected("s9", claims -> claims.unsetClaim("email"));
+    assertRejected("s10", claims -> claims.setClaim("email", "not-an-email"));
   }
 
   @Test
@@ -286,5 +296,63 @@ class GoogleAuthResourceTest {
         .get(CALLBACK_PATH)
         .then()
         .header("Location", equalTo("http://localhost:3000/entrar?erro=google"));
+  }
+
+  @Test
+  @DisplayName("the signing keys are cached, and read again when Google rotates them")
+  void keysAreCachedAndRefreshedOnRotation() throws JoseException {
+    signInOnce();
+    int warm = stub.keyReads();
+
+    signInOnce();
+    assertThat(stub.keyReads()).isEqualTo(warm);
+
+    stub.rotateKey();
+    signInOnce();
+    assertThat(stub.keyReads()).isEqualTo(warm + 1);
+
+    signInOnce();
+    assertThat(stub.keyReads()).isEqualTo(warm + 1);
+  }
+
+  private static void signInOnce() throws JoseException {
+    Flow flow = begin();
+    String code = newCode();
+    stub.issue(code, "sub-cache", TestUsers.OWNER_EMAIL, flow.nonce());
+    callback(flow, code).then().statusCode(302).header("Location", equalTo(HOME));
+  }
+
+  @Test
+  @DisplayName("two first sign-ins of the same new email at once make one account and no error")
+  void racingFirstSignIns() throws Exception {
+    String email = "google-open@example.test";
+    String subject = "sub-race-" + UUID.randomUUID();
+    Flow first = begin();
+    Flow second = begin();
+    String firstCode = newCode();
+    String secondCode = newCode();
+    stub.issue(firstCode, subject, email, first.nonce());
+    stub.issue(secondCode, subject, email, second.nonce());
+
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    CountDownLatch go = new CountDownLatch(1);
+    try {
+      Future<Response> a = pool.submit(() -> awaited(go, () -> callback(first, firstCode)));
+      Future<Response> b = pool.submit(() -> awaited(go, () -> callback(second, secondCode)));
+      go.countDown();
+      for (Response response : List.of(a.get(), b.get())) {
+        assertThat(response.getStatusCode()).isEqualTo(302);
+        assertThat(response.getHeader("Location")).isEqualTo(HOME);
+      }
+    } finally {
+      pool.shutdownNow();
+    }
+
+    assertThat(TestTokens.usersWithEmail(email)).isEqualTo(1);
+  }
+
+  private static <T> T awaited(CountDownLatch go, Callable<T> action) throws Exception {
+    go.await();
+    return action.call();
   }
 }

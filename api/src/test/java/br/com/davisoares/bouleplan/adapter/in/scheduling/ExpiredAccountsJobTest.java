@@ -7,7 +7,10 @@ import br.com.davisoares.bouleplan.Anonymous;
 import br.com.davisoares.bouleplan.TestClock;
 import br.com.davisoares.bouleplan.TestUsers;
 import br.com.davisoares.bouleplan.TestUsers.TestUser;
+import br.com.davisoares.bouleplan.adapter.in.rest.AuthApi;
+import br.com.davisoares.bouleplan.adapter.in.rest.TestTokens;
 import io.quarkus.hibernate.orm.panache.Panache;
+import io.quarkus.mailer.MockMailbox;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.scheduler.Scheduler;
 import io.quarkus.test.junit.QuarkusTest;
@@ -18,11 +21,20 @@ import jakarta.inject.Inject;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 @QuarkusTest
 @Anonymous
+@SuppressWarnings({
+  "PMD.AvoidDuplicateLiterals",
+  "PMD.DoNotUseThreads",
+  "PMD.AvoidInstantiatingObjectsInLoops"
+}) // inline values keep each case readable; the race test starts threads
 class ExpiredAccountsJobTest {
 
   private static final String OWNED_TASKS =
@@ -31,6 +43,7 @@ class ExpiredAccountsJobTest {
 
   @Inject ExpiredAccountsJob job;
   @Inject Scheduler scheduler;
+  @Inject MockMailbox mailbox;
 
   private static String post(RequestSpecification spec, String path, String body) {
     return given()
@@ -143,5 +156,72 @@ class ExpiredAccountsJobTest {
   void scheduled() {
     assertThat(scheduler.getScheduledJobs())
         .anyMatch(trigger -> trigger.getId().contains("ExpiredAccountsJob"));
+  }
+
+  @Test
+  @DisplayName("an account that cannot be purged does not stop the others")
+  void oneFailureDoesNotStopTheRest() {
+    TestUser stuck = TestUsers.create("Stuck", "stuck-" + UUID.randomUUID() + "@example.test");
+    TestUser fine = TestUsers.create("Fine", "fine-" + UUID.randomUUID() + "@example.test");
+    Instant requested = Instant.now();
+    TestClock.pin(requested);
+    given().spec(stuck.spec()).delete("/account").then().statusCode(204);
+    given().spec(fine.spec()).delete("/account").then().statusCode(204);
+    sql("create table purge_blocker (user_id uuid references app_user (id))");
+    sql("insert into purge_blocker (user_id) values ('" + stuck.id() + "')");
+    try {
+      TestClock.pin(requested.plus(Duration.ofDays(31)));
+      job.run();
+
+      assertThat(rows(fine.id())).isZero();
+      assertThat(rows(stuck.id())).isPositive();
+    } finally {
+      sql("drop table purge_blocker");
+    }
+  }
+
+  @Test
+  @DisplayName("a purge racing the sign-in that cancels the deletion never half-deletes")
+  void purgeRacingSignIn() throws Exception {
+    for (int round = 0; round < 3; round++) {
+      TestUser user = TestUsers.create("Racer", "racer-" + UUID.randomUUID() + "@example.test");
+      Instant requested = Instant.now();
+      TestClock.pin(requested);
+      given().spec(user.spec()).delete("/account").then().statusCode(204);
+      TestClock.pin(requested.plus(Duration.ofDays(31)));
+      String address = AuthApi.freshAddress();
+      AuthApi.start(user.email(), address).then().statusCode(202);
+      String token = AuthApi.awaitMail(mailbox, user.email(), 1).token();
+      ExecutorService pool = Executors.newFixedThreadPool(2);
+      CountDownLatch go = new CountDownLatch(1);
+      try {
+        Future<Integer> signIn =
+            pool.submit(() -> {
+              go.await();
+              return AuthApi.verifyToken(token, address).statusCode();
+            });
+        Future<?> purge =
+            pool.submit(() -> {
+              go.await();
+              job.run();
+              return null;
+            });
+        go.countDown();
+        int status = signIn.get();
+        purge.get();
+
+        boolean exists = TestTokens.userExists(user.id());
+        assertThat(status).isIn(200, 400);
+        assertThat(exists).isEqualTo(status == 200);
+        assertThat(exists && TestTokens.deletionRequested(user.id())).isFalse();
+      } finally {
+        pool.shutdownNow();
+      }
+    }
+  }
+
+  private static void sql(String statement) {
+    QuarkusTransaction.requiringNew()
+        .run(() -> Panache.getEntityManager().createNativeQuery(statement).executeUpdate());
   }
 }

@@ -39,8 +39,20 @@ public class PanacheLoginTokenRepository
   }
 
   @Override
-  public void invalidateOpen(String email, OffsetDateTime now) {
-    update("usedAt = ?2 where email = ?1 and usedAt is null", email, now);
+  public long sumAttemptsSince(String email, OffsetDateTime since) {
+    return getEntityManager()
+        .createQuery(
+            "select coalesce(sum(t.attempts), 0) from LoginToken t"
+                + " where t.email = ?1 and t.createdAt > ?2",
+            Long.class)
+        .setParameter(1, email)
+        .setParameter(2, since)
+        .getSingleResult();
+  }
+
+  @Override
+  public void deleteByEmail(String email) {
+    delete("email = ?1", email);
   }
 
   @Override

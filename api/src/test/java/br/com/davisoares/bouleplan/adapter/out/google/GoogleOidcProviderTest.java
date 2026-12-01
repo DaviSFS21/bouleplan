@@ -9,6 +9,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,33 +23,76 @@ class GoogleOidcProviderTest {
       implements GoogleSettings {
 
     @Override
-    public String redirectUri() {
-      return "http://app.test/callback";
+    public Optional<String> redirectUri() {
+      return Optional.of("http://app.test/callback");
     }
 
     @Override
-    public String issuer() {
-      return base;
+    public Optional<String> issuer() {
+      return Optional.of(base);
     }
 
     @Override
-    public String authorizationEndpoint() {
-      return base + "/authorize";
+    public Optional<String> authorizationEndpoint() {
+      return Optional.of(base + "/authorize");
     }
 
     @Override
-    public String tokenEndpoint() {
-      return base + "/token";
+    public Optional<String> tokenEndpoint() {
+      return Optional.of(base + "/token");
     }
 
     @Override
-    public String jwksUri() {
-      return base + "/jwks";
+    public Optional<String> jwksUri() {
+      return Optional.of(base + "/jwks");
     }
   }
 
+  /** Settings with nothing set but a client, as an unset variable leaves them. */
+  private record Bare() implements GoogleSettings {
+
+    @Override
+    public Optional<String> clientId() {
+      return Optional.of("id");
+    }
+
+    @Override
+    public Optional<String> clientSecret() {
+      return Optional.of("secret");
+    }
+
+    @Override
+    public Optional<String> redirectUri() {
+      return Optional.of(" ");
+    }
+
+    @Override
+    public Optional<String> issuer() {
+      return Optional.empty();
+    }
+
+    @Override
+    public Optional<String> authorizationEndpoint() {
+      return Optional.empty();
+    }
+
+    @Override
+    public Optional<String> tokenEndpoint() {
+      return Optional.empty();
+    }
+
+    @Override
+    public Optional<String> jwksUri() {
+      return Optional.empty();
+    }
+  }
+
+  private static GoogleOidcProvider provider(GoogleSettings settings, ObjectMapper mapper) {
+    return new GoogleOidcProvider(settings, mapper, "http://app.test/", Clock.systemUTC());
+  }
+
   private static GoogleOidcProvider provider(String base) {
-    return new GoogleOidcProvider(
+    return provider(
         new Settings(Optional.of("id"), Optional.of("secret"), base), new ObjectMapper());
   }
 
@@ -70,21 +114,13 @@ class GoogleOidcProviderTest {
   @DisplayName("Google is enabled only with a client id and a secret")
   void enabled() {
     assertThat(provider("x").enabled()).isTrue();
-    assertThat(
-            new GoogleOidcProvider(new Settings(Optional.empty(), Optional.of("s"), "x"), null)
-                .enabled())
+    assertThat(provider(new Settings(Optional.empty(), Optional.of("s"), "x"), null).enabled())
         .isFalse();
-    assertThat(
-            new GoogleOidcProvider(new Settings(Optional.of("i"), Optional.empty(), "x"), null)
-                .enabled())
+    assertThat(provider(new Settings(Optional.of("i"), Optional.empty(), "x"), null).enabled())
         .isFalse();
-    assertThat(
-            new GoogleOidcProvider(new Settings(Optional.of(" "), Optional.of("s"), "x"), null)
-                .enabled())
+    assertThat(provider(new Settings(Optional.of(" "), Optional.of("s"), "x"), null).enabled())
         .isFalse();
-    assertThat(
-            new GoogleOidcProvider(new Settings(Optional.of("i"), Optional.of(" "), "x"), null)
-                .enabled())
+    assertThat(provider(new Settings(Optional.of("i"), Optional.of(" "), "x"), null).enabled())
         .isFalse();
   }
 
@@ -143,5 +179,15 @@ class GoogleOidcProviderTest {
     } finally {
       notJwt.stop(0);
     }
+  }
+
+  @Test
+  @DisplayName("without settings, Google's own endpoints and the app's callback are used")
+  void defaults() {
+    String url = provider(new Bare(), new ObjectMapper()).authorizationUrl("s", "n", "c");
+
+    assertThat(url)
+        .startsWith("https://accounts.google.com/o/oauth2/v2/auth?")
+        .contains("redirect_uri=http%3A%2F%2Fapp.test%2Fapi%2Fauth%2Fgoogle%2Fcallback");
   }
 }

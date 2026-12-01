@@ -1,7 +1,6 @@
 package br.com.davisoares.bouleplan.adapter.in.rest;
 
 import br.com.davisoares.bouleplan.application.port.in.GoogleAuthorization;
-import br.com.davisoares.bouleplan.application.port.in.GoogleSignInException;
 import br.com.davisoares.bouleplan.application.port.in.GoogleSignInUseCase;
 import br.com.davisoares.bouleplan.application.port.in.SignInResult;
 import br.com.davisoares.bouleplan.application.port.in.SignUpNotAllowedException;
@@ -10,6 +9,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
 import java.net.URI;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -47,7 +47,7 @@ public class GoogleAuthResource {
     GoogleAuthorization authorization = googleSignIn.begin();
     return Response.status(Response.Status.FOUND)
         .location(URI.create(authorization.redirectUrl()))
-        .cookie(SessionCookies.oauthCookie(authorization.stateCookie()))
+        .header(HttpHeaders.SET_COOKIE, SessionCookies.oauthCookie(authorization.stateCookie()))
         .build();
   }
 
@@ -76,6 +76,7 @@ public class GoogleAuthResource {
     return response;
   }
 
+  @SuppressWarnings("PMD.AvoidCatchingGenericException") // see the comment in the catch
   private Response complete(String code, String state, String stateCookie) {
     Response response;
     try {
@@ -83,13 +84,13 @@ public class GoogleAuthResource {
       response =
           Response.status(Response.Status.FOUND)
               .location(URI.create(appBaseUrl + "/"))
-              .cookie(
-                  SessionCookies.sessionCookie(result.sessionToken()),
-                  SessionCookies.clearOauthCookie())
+              .header(HttpHeaders.SET_COOKIE, SessionCookies.sessionCookie(result.sessionToken()))
+              .header(HttpHeaders.SET_COOKIE, SessionCookies.clearOauthCookie())
               .build();
     } catch (SignUpNotAllowedException e) {
       response = redirect("/entrar?erro=convite");
-    } catch (GoogleSignInException e) {
+    } catch (RuntimeException e) {
+      // Whatever goes wrong, the browser must land on the sign-in page, not on an error page.
       LOG.warn("Google sign-in failed", e);
       response = redirect("/entrar?erro=google");
     }
@@ -99,7 +100,7 @@ public class GoogleAuthResource {
   private Response redirect(String path) {
     return Response.status(Response.Status.FOUND)
         .location(URI.create(appBaseUrl + path))
-        .cookie(SessionCookies.clearOauthCookie())
+        .header(HttpHeaders.SET_COOKIE, SessionCookies.clearOauthCookie())
         .build();
   }
 

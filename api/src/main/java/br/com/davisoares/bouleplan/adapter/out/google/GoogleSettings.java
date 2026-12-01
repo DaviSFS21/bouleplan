@@ -1,10 +1,12 @@
 package br.com.davisoares.bouleplan.adapter.out.google;
 
 import io.smallrye.config.ConfigMapping;
-import io.smallrye.config.WithDefault;
 import java.util.Optional;
 
-/** Google OpenID Connect configuration; the endpoints are overridable to point at a stub. */
+/**
+ * Google OpenID Connect configuration. Every value may be absent or empty, as an unset variable
+ * passed through by Docker Compose is; the provider then uses Google's own address.
+ */
 @ConfigMapping(prefix = "bouleplan.google")
 public interface GoogleSettings {
 
@@ -14,22 +16,21 @@ public interface GoogleSettings {
   /** OAuth client secret. */
   Optional<String> clientSecret();
 
-  /** Where Google sends the browser back to; must be registered with the client. */
-  String redirectUri();
+  /**
+   * Where Google sends the browser back to; defaults to the app's {@code
+   * /api/auth/google/callback}.
+   */
+  Optional<String> redirectUri();
 
   /** Expected {@code iss} of the ID token. */
-  @WithDefault("https://accounts.google.com")
-  String issuer();
+  Optional<String> issuer();
 
   /** Where the browser is sent to authorize. */
-  @WithDefault("https://accounts.google.com/o/oauth2/v2/auth")
-  String authorizationEndpoint();
+  Optional<String> authorizationEndpoint();
 
   /** Where the server exchanges the code. */
-  @WithDefault("https://oauth2.googleapis.com/token")
-  String tokenEndpoint();
+  Optional<String> tokenEndpoint();
 
   /** Where the signing keys are published. */
-  @WithDefault("https://www.googleapis.com/oauth2/v3/certs")
-  String jwksUri();
+  Optional<String> jwksUri();
 }

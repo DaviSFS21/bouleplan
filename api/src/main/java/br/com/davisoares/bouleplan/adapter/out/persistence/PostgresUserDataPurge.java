@@ -30,7 +30,6 @@ public class PostgresUserDataPurge implements UserDataPurge {
           "delete from introspection where user_id = ?1",
           "delete from user_session where user_id = ?1",
           "delete from user_identity where user_id = ?1",
-          "delete from login_token where email = (select email from app_user where id = ?1)",
           "delete from app_user where id = ?1");
 
   private final EntityManager entityManager;

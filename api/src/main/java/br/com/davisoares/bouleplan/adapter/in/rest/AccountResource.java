@@ -8,6 +8,7 @@ import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
@@ -91,6 +92,8 @@ public class AccountResource {
               schema = @Schema(implementation = Problem.class)))
   public Response delete() {
     deleteAccount.requestDeletion();
-    return Response.noContent().cookie(SessionCookies.clearSessionCookie()).build();
+    return Response.noContent()
+        .header(HttpHeaders.SET_COOKIE, SessionCookies.clearSessionCookie())
+        .build();
   }
 }

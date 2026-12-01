@@ -14,53 +14,73 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Test helpers shared by the sign-in tests. */
-final class AuthApi {
+public final class AuthApi {
 
-  static final String START_PATH = "/auth/email/start";
-  static final String VERIFY_PATH = "/auth/email/verify";
-  static final String SESSION_COOKIE = TestUsers.SESSION_COOKIE;
-  static final String RATE_LIMITED = "auth.rate-limited";
-  static final String CODE_INVALID = "auth.code.invalid";
-  static final String CODE_EXPIRED = "auth.code.expired";
-  static final String UNAUTHORIZED = "auth.required";
+  private static final String EMAIL_END = "\"}";
+  public static final String START_PATH = "/auth/email/start";
+  public static final String VERIFY_PATH = "/auth/email/verify";
+  public static final String SESSION_COOKIE = TestUsers.SESSION_COOKIE;
+  public static final String RATE_LIMITED = "auth.rate-limited";
+  public static final String CODE_INVALID = "auth.code.invalid";
+  public static final String CODE_EXPIRED = "auth.code.expired";
+  public static final String UNAUTHORIZED = "auth.required";
 
   private static final AtomicInteger ADDRESSES = new AtomicInteger();
   private static final Pattern TOKEN = Pattern.compile("token=([A-Za-z0-9_-]+)");
   private static final Pattern CODE = Pattern.compile("entrada: (\\d{6})");
 
   /** The link token and the code of one sign-in email. */
-  record Sent(String token, String code) {}
+  public record Sent(String token, String code) {}
 
   private AuthApi() {}
 
   /** A client address no other test uses, so the in-memory limits never collide. */
-  static String freshAddress() {
+  public static String freshAddress() {
     int n = ADDRESSES.incrementAndGet();
     return "10." + (n / 65_536 % 256) + "." + (n / 256 % 256) + "." + (n % 256);
   }
 
-  static String freshEmail() {
+  /** An address no other test uses. */
+  public static String freshEmail() {
     return "person-" + UUID.randomUUID() + "@example.test";
   }
 
-  static Response start(String email, String address) {
+  /** Asks for a sign-in email from a client address. */
+  public static Response start(String email, String address) {
     return given()
         .header("Origin", TestUsers.ORIGIN)
         .header("X-Forwarded-For", address)
         .contentType(ContentType.JSON)
-        .body("{\"email\": \"" + email + "\"}")
+        .body("{\"email\": \"" + email + EMAIL_END)
         .post(START_PATH);
   }
 
-  static Response verifyToken(String token, String address) {
-    return post(VERIFY_PATH, "{\"token\": \"" + token + "\"}", address);
+  /** A start whose client address arrives as several {@code X-Forwarded-For} lines. */
+  public static Response startViaLines(String email, String... forwardedLines) {
+    io.restassured.specification.RequestSpecification request =
+        given()
+            .header("Origin", TestUsers.ORIGIN)
+            .contentType(ContentType.JSON)
+            .body("{\"email\": \"" + email + EMAIL_END);
+    for (String line : forwardedLines) {
+      request = request.header("X-Forwarded-For", line);
+    }
+    return request.post(START_PATH);
   }
 
-  static Response verifyCode(String email, String code, String address) {
-    return post(VERIFY_PATH, "{\"email\": \"" + email + "\", \"code\": \"" + code + "\"}", address);
+  /** Verifies a link token. */
+  public static Response verifyToken(String token, String address) {
+    return post(VERIFY_PATH, "{\"token\": \"" + token + EMAIL_END, address);
   }
 
-  static Response post(String path, String body, String address) {
+  /** Verifies an email and code. */
+  public static Response verifyCode(String email, String code, String address) {
+    return post(
+        VERIFY_PATH, "{\"email\": \"" + email + "\", \"code\": \"" + code + EMAIL_END, address);
+  }
+
+  /** Posts a JSON body from a client address. */
+  public static Response post(String path, String body, String address) {
     return given()
         .header("Origin", TestUsers.ORIGIN)
         .header("X-Forwarded-For", address)
@@ -70,7 +90,7 @@ final class AuthApi {
   }
 
   /** Waits for the nth email to an address (the mailer is asynchronous) and reads its secrets. */
-  static Sent awaitMail(MockMailbox mailbox, String email, int count) {
+  public static Sent awaitMail(MockMailbox mailbox, String email, int count) {
     long deadline = System.nanoTime() + 5_000_000_000L;
     List<Mail> mails = mailbox.getMailsSentTo(email);
     while (mails.size() < count && System.nanoTime() < deadline) {
@@ -89,7 +109,8 @@ final class AuthApi {
     return new Sent(token.group(1), code.group(1));
   }
 
-  static Response signedInAs(String email, MockMailbox mailbox) {
+  /** Signs the email in by link and returns the answer. */
+  public static Response signedInAs(String email, MockMailbox mailbox) {
     String address = freshAddress();
     start(email, address).then().statusCode(202);
     return verifyToken(awaitMail(mailbox, email, 1).token(), address);

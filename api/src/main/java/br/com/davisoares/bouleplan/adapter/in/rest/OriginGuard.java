@@ -14,6 +14,8 @@ import org.jboss.resteasy.reactive.server.ServerRequestFilter;
 @Singleton
 public class OriginGuard {
 
+  private static final int HTTP_PORT = 80;
+  private static final int HTTPS_PORT = 443;
   private static final Set<String> SAFE = Set.of("GET", "HEAD", "OPTIONS");
 
   private final String allowed;
@@ -46,17 +48,18 @@ public class OriginGuard {
         .build();
   }
 
-  private static String originOf(String url) {
+  private static int defaultPort(String scheme) {
+    return "https".equals(scheme) ? HTTPS_PORT : HTTP_PORT;
+  }
+
+  static String originOf(String url) {
     String origin = "";
     try {
       URI uri = URI.create(url.strip());
       if (uri.getScheme() != null && uri.getHost() != null) {
-        String port = uri.getPort() == -1 ? "" : ":" + uri.getPort();
-        origin =
-            uri.getScheme().toLowerCase(Locale.ROOT)
-                + "://"
-                + uri.getHost().toLowerCase(Locale.ROOT)
-                + port;
+        String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+        int port = uri.getPort() == -1 ? defaultPort(scheme) : uri.getPort();
+        origin = scheme + "://" + uri.getHost().toLowerCase(Locale.ROOT) + ":" + port;
       }
     } catch (IllegalArgumentException e) {
       origin = "";

@@ -15,8 +15,8 @@ public interface UserRepository {
   /** An account by id. */
   Optional<AppUser> findAccount(UUID id);
 
-  /** An account by normalized email. */
-  Optional<AppUser> findByEmail(String email);
+  /** The id of the account with this normalized email, read without loading the account. */
+  Optional<UUID> findIdByEmail(String email);
 
   /** Ids of the accounts whose deletion was requested before the cutoff. */
   List<UUID> findIdsDeletionRequestedBefore(OffsetDateTime cutoff);

@@ -24,8 +24,12 @@ public class PanacheUserRepository implements UserRepository, PanacheRepositoryB
   }
 
   @Override
-  public Optional<AppUser> findByEmail(String email) {
-    return find("email", email).firstResultOptional();
+  public Optional<UUID> findIdByEmail(String email) {
+    return getEntityManager()
+        .createQuery("select u.id from AppUser u where u.email = ?1", UUID.class)
+        .setParameter(1, email)
+        .getResultStream()
+        .findFirst();
   }
 
   @Override

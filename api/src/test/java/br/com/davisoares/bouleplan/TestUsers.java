@@ -7,6 +7,7 @@ import io.restassured.builder.RequestSpecBuilder;
 import io.restassured.filter.Filter;
 import io.restassured.specification.RequestSpecification;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 /** Accounts and sessions for tests, created straight in the database. */
@@ -91,8 +92,8 @@ public final class TestUsers {
               .setParameter(1, UUID.randomUUID())
               .setParameter(2, userId)
               .setParameter(3, Secrets.sha256(token))
-              .setParameter(4, OffsetDateTime.now())
-              .setParameter(5, OffsetDateTime.now().plusDays(30))
+              .setParameter(4, OffsetDateTime.now(ZoneOffset.UTC))
+              .setParameter(5, OffsetDateTime.now(ZoneOffset.UTC).plusDays(30))
               .executeUpdate();
         });
   }

@@ -104,7 +104,7 @@ CI runs the same tests in the `e2e` job, against the production images started w
    docker compose -f compose.prod.yaml up -d --build
    ```
 
-3. Open the app at `http://<host>:<WEB_PORT>`. The API applies the database migrations when it starts, and the web container waits for the API to be healthy.
+3. Open the app at `http://<host>:<WEB_PORT>`. The web port must sit behind an edge proxy (Caddy, step 14) that **overwrites** `X-Forwarded-For` with the real client address instead of appending to a value from the client: the API trusts that header from the web container, and the sign-in limits are per client address. The API applies the database migrations when it starts, and the web container waits for the API to be healthy.
 4. To update, run `git pull` and the same command again. Data lives in the `db-data` volume and survives rebuilds.
 5. Back up the database:
 

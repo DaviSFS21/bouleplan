@@ -8,6 +8,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.jose4j.jwk.JsonWebKeySet;
@@ -26,18 +27,31 @@ final class GoogleStub implements AutoCloseable {
   static final String ISSUER = "http://localhost:" + PORT;
   static final String CLIENT_ID = "test-client-id";
 
-  private final RsaJsonWebKey key;
+  private final AtomicReference<RsaJsonWebKey> key = new AtomicReference<>();
+  private final AtomicInteger reads = new AtomicInteger();
+  private final AtomicInteger rotations = new AtomicInteger();
   private final HttpServer server;
   private final Map<String, String> tokens = new ConcurrentHashMap<>();
   private final AtomicReference<Map<String, String>> lastForm = new AtomicReference<>(Map.of());
 
   GoogleStub() throws IOException, JoseException {
-    key = RsaJwkGenerator.generateJwk(2048);
-    key.setKeyId("stub-key");
+    rotateKey();
     server = HttpServer.create(new InetSocketAddress("localhost", PORT), 0);
     server.createContext("/jwks", this::jwks);
     server.createContext("/token", this::token);
     server.start();
+  }
+
+  /** Publishes a new signing key, as Google does from time to time. */
+  void rotateKey() throws JoseException {
+    RsaJsonWebKey fresh = RsaJwkGenerator.generateJwk(2048);
+    fresh.setKeyId("stub-key-" + rotations.incrementAndGet());
+    key.set(fresh);
+  }
+
+  /** How many times the published keys were fetched. */
+  int keyReads() {
+    return reads.get();
   }
 
   /** The ID token Google would issue for the subject, answered for the code. */
@@ -59,7 +73,7 @@ final class GoogleStub implements AutoCloseable {
     claims.setClaim("email_verified", true);
     claims.setClaim("name", "Pessoa Google");
     tweak.accept(claims);
-    tokens.put(code, sign(claims, key));
+    tokens.put(code, sign(claims, key.get()));
   }
 
   /** Signs claims with another key than the published one. */
@@ -73,7 +87,7 @@ final class GoogleStub implements AutoCloseable {
     claims.setClaim("email", email);
     claims.setClaim("email_verified", true);
     RsaJsonWebKey other = RsaJwkGenerator.generateJwk(2048);
-    other.setKeyId(key.getKeyId());
+    other.setKeyId(key.get().getKeyId());
     tokens.put(code, sign(claims, other));
   }
 
@@ -91,7 +105,8 @@ final class GoogleStub implements AutoCloseable {
   }
 
   private void jwks(HttpExchange exchange) throws IOException {
-    respond(exchange, 200, new JsonWebKeySet(key).toJson());
+    reads.incrementAndGet();
+    respond(exchange, 200, new JsonWebKeySet(key.get()).toJson());
   }
 
   private void token(HttpExchange exchange) throws IOException {

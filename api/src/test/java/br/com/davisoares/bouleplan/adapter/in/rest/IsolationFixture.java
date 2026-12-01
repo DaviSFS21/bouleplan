@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import br.com.davisoares.bouleplan.TestUsers;
 import br.com.davisoares.bouleplan.TestUsers.TestUser;
+import io.quarkus.hibernate.orm.panache.Panache;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.restassured.http.ContentType;
 import io.restassured.path.json.JsonPath;
 import java.util.Map;
@@ -34,6 +36,12 @@ final class IsolationFixture {
   final String event;
   final String intruderInitiative;
   final String intruderTask;
+  final String archivedInitiative;
+  final String deletedInitiative;
+  final String archivedEpic;
+  final String deletedEpic;
+  final String archivedTask;
+  final String deletedTask;
 
   IsolationFixture() {
     initiative = create(owner, "/initiatives", "{\"name\": \"Isolation\"}");
@@ -71,6 +79,18 @@ final class IsolationFixture {
         .put("/introspections/" + WEEK)
         .then()
         .statusCode(200);
+    archivedInitiative = create(owner, "/initiatives", "{\"name\": \"Archived\"}");
+    post(owner, "/initiatives/" + archivedInitiative + "/archive", 200);
+    deletedInitiative = create(owner, "/initiatives", "{\"name\": \"Deleted\"}");
+    delete(owner, "/initiatives/" + deletedInitiative);
+    archivedEpic = create(owner, "/initiatives/" + initiative + "/epics", "{\"name\": \"Old\"}");
+    post(owner, "/epics/" + archivedEpic + "/archive", 200);
+    deletedEpic = create(owner, "/initiatives/" + initiative + "/epics", "{\"name\": \"Gone\"}");
+    delete(owner, "/epics/" + deletedEpic);
+    archivedTask = create(owner, "/initiatives/" + initiative + "/tasks", "{\"title\": \"Old\"}");
+    post(owner, "/tasks/" + archivedTask + "/archive", 200);
+    deletedTask = create(owner, "/initiatives/" + initiative + "/tasks", "{\"title\": \"Gone\"}");
+    delete(owner, "/tasks/" + deletedTask);
     intruderInitiative = create(intruder, "/initiatives", "{\"name\": \"Theirs\"}");
     intruderTask =
         create(
@@ -79,16 +99,23 @@ final class IsolationFixture {
 
   /** The ids a case can put in its path. */
   Map<String, String> placeholders() {
-    return Map.of(
-        "{initiative}", initiative,
-        "{epic}", epic,
-        "{task}", task,
-        "{blocked}", blocked,
-        "{entry}", entry,
-        "{item}", item,
-        "{event}", event,
-        "{intruderTask}", intruderTask,
-        "{week}", WEEK);
+    return Map.ofEntries(
+        Map.entry("{initiative}", initiative),
+        Map.entry("{epic}", epic),
+        Map.entry("{task}", task),
+        Map.entry("{blocked}", blocked),
+        Map.entry("{entry}", entry),
+        Map.entry("{item}", item),
+        Map.entry("{event}", event),
+        Map.entry("{intruderTask}", intruderTask),
+        Map.entry("{intruderInitiative}", intruderInitiative),
+        Map.entry("{archivedInitiative}", archivedInitiative),
+        Map.entry("{deletedInitiative}", deletedInitiative),
+        Map.entry("{archivedEpic}", archivedEpic),
+        Map.entry("{deletedEpic}", deletedEpic),
+        Map.entry("{archivedTask}", archivedTask),
+        Map.entry("{deletedTask}", deletedTask),
+        Map.entry("{week}", WEEK));
   }
 
   String resolve(String text) {
@@ -97,6 +124,14 @@ final class IsolationFixture {
       resolved = resolved.replace(placeholder.getKey(), placeholder.getValue());
     }
     return resolved;
+  }
+
+  private static void post(TestUser user, String path, int status) {
+    given().spec(user.spec()).post(path).then().statusCode(status);
+  }
+
+  private static void delete(TestUser user, String path) {
+    given().spec(user.spec()).delete(path).then().statusCode(204);
   }
 
   private static String create(TestUser user, String path, String body) {
@@ -121,6 +156,7 @@ final class IsolationFixture {
     JsonPath taskJson = get("/tasks/" + task);
     assertThat(taskJson.getString("title")).isEqualTo("Mine");
     assertThat(taskJson.getList("blocks")).containsExactly(blocked);
+    assertThat(taskJson.getString("epicId")).isEqualTo(epic);
     assertThat(get("/tasks/" + blocked).getString("title")).isEqualTo("Blocked");
     JsonPath planner = get("/planner?weekStart=" + WEEK);
     assertThat(planner.getList("events.id")).containsExactly(event);
@@ -138,5 +174,26 @@ final class IsolationFixture {
   private JsonPath get(String path) {
     return JsonPath.from(
         given().spec(owner.spec()).get(path).then().statusCode(200).extract().asString());
+  }
+
+  /** The archived and deleted rows must still be archived and deleted. */
+  void assertVictimsUntouched() {
+    assertThat(stamped("initiative", "archived_at", archivedInitiative)).isTrue();
+    assertThat(stamped("initiative", "deleted_at", deletedInitiative)).isTrue();
+    assertThat(stamped("epic", "archived_at", archivedEpic)).isTrue();
+    assertThat(stamped("epic", "deleted_at", deletedEpic)).isTrue();
+    assertThat(stamped("task", "archived_at", archivedTask)).isTrue();
+    assertThat(stamped("task", "deleted_at", deletedTask)).isTrue();
+  }
+
+  private static boolean stamped(String table, String column, String id) {
+    return (boolean)
+        QuarkusTransaction.requiringNew()
+            .call(() ->
+                Panache.getEntityManager()
+                    .createNativeQuery(
+                        "select " + column + " is not null from " + table + " where id = ?1")
+                    .setParameter(1, UUID.fromString(id))
+                    .getSingleResult());
   }
 }

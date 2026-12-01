@@ -47,7 +47,7 @@ class LoginTokenTest {
   }
 
   @Test
-  @DisplayName("a wrong code counts an attempt; five lock the token")
+  @DisplayName("a wrong code counts an attempt; five lock the code but not the link")
   void codeAttempts() {
     LoginToken token = token();
 
@@ -61,9 +61,7 @@ class LoginTokenTest {
     assertThatThrownBy(() -> token.useByCode("123456", NOW))
         .extracting("ruleCode")
         .isEqualTo("auth.code.invalid");
-    assertThatThrownBy(() -> token.useByLink(NOW))
-        .extracting("ruleCode")
-        .isEqualTo("auth.code.invalid");
+    assertThatCode(() -> token.useByLink(NOW)).doesNotThrowAnyException();
   }
 
   @Test
@@ -85,22 +83,6 @@ class LoginTokenTest {
     assertThatThrownBy(() -> token().useByCode("123456", NOW.plusHours(1)))
         .extracting("ruleCode")
         .isEqualTo("auth.code.expired");
-  }
-
-  @Test
-  @DisplayName("invalidate voids an unused token and leaves a used one alone")
-  void invalidate() {
-    LoginToken unused = token();
-    unused.invalidate(NOW.plusMinutes(1));
-    LoginToken used = token();
-    used.useByLink(NOW);
-    used.invalidate(NOW.plusMinutes(1));
-
-    assertThat(unused.getUsedAt()).isEqualTo(NOW.plusMinutes(1));
-    assertThat(used.getUsedAt()).isEqualTo(NOW);
-    assertThatThrownBy(() -> unused.useByLink(NOW))
-        .extracting("ruleCode")
-        .isEqualTo("auth.code.invalid");
   }
 
   @Test

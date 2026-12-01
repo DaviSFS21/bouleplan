@@ -76,6 +76,17 @@ class DataIsolationTest {
             "POST /initiatives/{id}/tasks",
             "/initiatives/{initiative}/tasks",
             "{\"title\": \"Planted\"}"),
+        of(
+            "POST /initiatives/{id}/tasks",
+            "/initiatives/{intruderInitiative}/tasks",
+            "{\"title\": \"Planted\", \"epicId\": \"{epic}\"}"),
+        of("POST /initiatives/{id}/unarchive", "/initiatives/{archivedInitiative}/unarchive"),
+        of("POST /initiatives/{id}/restore", "/initiatives/{deletedInitiative}/restore"),
+        of("POST /epics/{id}/unarchive", "/epics/{archivedEpic}/unarchive"),
+        of("POST /epics/{id}/restore", "/epics/{deletedEpic}/restore"),
+        of("POST /tasks/{id}/unarchive", "/tasks/{archivedTask}/unarchive"),
+        of("POST /tasks/{id}/restore", "/tasks/{deletedTask}/restore"),
+        of("PATCH /tasks/{id}", "/tasks/{intruderTask}", "{\"epicId\": \"{epic}\"}"),
         of("GET /epics/{id}", "/epics/{epic}"),
         of("PATCH /epics/{id}", "/epics/{epic}", "{\"name\": \"Hacked\"}"),
         of("DELETE /epics/{id}", "/epics/{epic}"),
@@ -136,6 +147,7 @@ class DataIsolationTest {
         .body("code", equalTo("http.404"));
 
     fixture.assertUntouched();
+    fixture.assertVictimsUntouched();
   }
 
   @Test

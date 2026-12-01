@@ -3,6 +3,7 @@ package br.com.davisoares.bouleplan.application.service;
 import br.com.davisoares.bouleplan.application.port.in.EmailSignInUseCase;
 import br.com.davisoares.bouleplan.application.port.in.RateLimitedException;
 import br.com.davisoares.bouleplan.application.port.in.SignInResult;
+import br.com.davisoares.bouleplan.application.port.out.EmailLock;
 import br.com.davisoares.bouleplan.application.port.out.LoginTokenRepository;
 import br.com.davisoares.bouleplan.application.port.out.SignInMailer;
 import br.com.davisoares.bouleplan.application.port.out.UserRepository;
@@ -23,9 +24,12 @@ public class EmailSignInService implements EmailSignInUseCase {
   private static final Duration START_WINDOW = Duration.ofMinutes(15);
   private static final Duration ADDRESS_START_WINDOW = Duration.ofHours(1);
   private static final Duration VERIFY_WINDOW = Duration.ofMinutes(15);
+  private static final Duration CODE_BUDGET_WINDOW = Duration.ofHours(24);
+  private static final int CODE_BUDGET = 10;
 
   private final LoginTokenRepository tokens;
   private final UserRepository users;
+  private final EmailLock emailLock;
   private final SignInMailer mailer;
   private final SignInPolicy policy;
   private final AccountSignIn accounts;
@@ -37,6 +41,7 @@ public class EmailSignInService implements EmailSignInUseCase {
   EmailSignInService(
       LoginTokenRepository tokens,
       UserRepository users,
+      EmailLock emailLock,
       SignInMailer mailer,
       SignInPolicy policy,
       AccountSignIn accounts,
@@ -45,6 +50,7 @@ public class EmailSignInService implements EmailSignInUseCase {
       Clock clock) {
     this.tokens = tokens;
     this.users = users;
+    this.emailLock = emailLock;
     this.mailer = mailer;
     this.policy = policy;
     this.accounts = accounts;
@@ -61,17 +67,17 @@ public class EmailSignInService implements EmailSignInUseCase {
         "start:" + clientAddress, settings.startsPerAddress(), ADDRESS_START_WINDOW)) {
       throw new RateLimitedException();
     }
+    emailLock.lock(normalized);
     OffsetDateTime now = OffsetDateTime.now(clock);
     if (tokens.countCreatedSince(normalized, now.minus(START_WINDOW))
         >= settings.startsPerEmail()) {
       throw new RateLimitedException();
     }
-    tokens.invalidateOpen(normalized, now);
     String rawToken = Secrets.newToken();
     String rawCode = Secrets.newCode();
     // A row is kept even when nothing is sent, so the limit cannot reveal which emails exist.
     tokens.save(LoginToken.issue(normalized, rawToken, rawCode, now));
-    if (users.findByEmail(normalized).isPresent() || policy.allowsSignUp(normalized)) {
+    if (users.findIdByEmail(normalized).isPresent() || policy.allowsSignUp(normalized)) {
       mailer.send(normalized, link(rawToken), rawCode);
     }
   }
@@ -93,9 +99,14 @@ public class EmailSignInService implements EmailSignInUseCase {
   public SignInResult verifyCode(String email, String code, String clientAddress) {
     requireVerifyQuota(clientAddress);
     String normalized = AppUser.normalizeEmail(email);
+    OffsetDateTime now = OffsetDateTime.now(clock);
+    // Past this many wrong codes the codes of any token are refused; the 256-bit links still work.
+    if (tokens.sumAttemptsSince(normalized, now.minus(CODE_BUDGET_WINDOW)) >= CODE_BUDGET) {
+      throw AuthFailedException.invalid();
+    }
     LoginToken stored =
         tokens.findLatestByEmailForUpdate(normalized).orElseThrow(AuthFailedException::invalid);
-    stored.useByCode(code, OffsetDateTime.now(clock));
+    stored.useByCode(code, now);
     return accounts.withEmail(normalized);
   }
 

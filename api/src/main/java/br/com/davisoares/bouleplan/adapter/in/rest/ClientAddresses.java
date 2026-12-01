@@ -1,6 +1,8 @@
 package br.com.davisoares.bouleplan.adapter.in.rest;
 
+import io.quarkus.runtime.Startup;
 import io.vertx.core.http.HttpServerRequest;
+import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
@@ -13,6 +15,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
  * Finds the client address. {@code X-Forwarded-For} counts only when the connection comes from a
  * trusted proxy, and then the address is the first hop, from the right, that is not a proxy.
  */
+@Startup
 @Singleton
 public class ClientAddresses {
 
@@ -33,22 +36,34 @@ public class ClientAddresses {
     }
   }
 
-  /** Reads the trusted proxies: addresses or CIDR ranges. */
+  /** Reads the trusted proxies: addresses or CIDR ranges; none configured means loopback only. */
+  @Inject
   public ClientAddresses(
-      @ConfigProperty(name = "bouleplan.proxy.trusted-addresses") List<String> trustedAddresses) {
+      @ConfigProperty(name = "bouleplan.proxy.trusted-addresses")
+          Optional<List<String>> trustedAddresses) {
+    this(trustedAddresses.orElse(List.of("127.0.0.1/32", "::1/128")));
+  }
+
+  ClientAddresses(List<String> trustedAddresses) {
     trusted = trustedAddresses.stream().map(ClientAddresses::network).toList();
   }
 
   private static Network network(String entry) {
     String[] parts = entry.strip().split("/", 2);
     byte[] prefix = literal(parts[0]).orElseThrow(() -> new IllegalArgumentException(entry));
-    int bits = parts.length == 2 ? Integer.parseInt(parts[1]) : prefix.length * BYTE_BITS;
+    int max = prefix.length * BYTE_BITS;
+    int bits = parts.length == 2 ? Integer.parseInt(parts[1]) : max;
+    if (bits < 0 || bits > max) {
+      throw new IllegalArgumentException("Prefix length out of range: " + entry);
+    }
     return new Network(prefix, bits);
   }
 
   /** The address of the client that made the request. */
   public String of(HttpServerRequest request) {
-    return resolve(request.remoteAddress().host(), request.getHeader(FORWARDED_FOR));
+    List<String> lines = request.headers().getAll(FORWARDED_FOR);
+    return resolve(
+        request.remoteAddress().host(), lines.isEmpty() ? null : String.join(",", lines));
   }
 
   String resolve(String peer, String forwardedFor) {

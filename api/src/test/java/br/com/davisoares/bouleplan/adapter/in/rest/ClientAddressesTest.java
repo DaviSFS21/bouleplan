@@ -9,7 +9,8 @@ import org.junit.jupiter.api.Test;
 
 @SuppressWarnings({
   "PMD.AvoidUsingHardCodedIP",
-  "PMD.AvoidDuplicateLiterals"
+  "PMD.AvoidDuplicateLiterals",
+  "PMD.AvoidInstantiatingObjectsInLoops"
 }) // the cases are the addresses
 class ClientAddressesTest {
 
@@ -57,5 +58,22 @@ class ClientAddressesTest {
     ClientAddresses v6Only = new ClientAddresses(List.of("fd00::/8"));
 
     assertThat(v6Only.resolve("10.0.0.1", "1.2.3.4")).isEqualTo("10.0.0.1");
+  }
+
+  @Test
+  @DisplayName("a prefix length out of range fails when the configuration is read")
+  void refusesBadPrefixLengths() {
+    for (String bad : new String[] {"10.0.0.0/33", "::/129", "10.0.0.0/-1", "10.0.0.0/x"}) {
+      assertThatThrownBy(() -> new ClientAddresses(List.of(bad)))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+  }
+
+  @Test
+  @DisplayName("the longest valid prefix lengths are accepted")
+  void acceptsEdgeLengths() {
+    ClientAddresses all = new ClientAddresses(List.of("0.0.0.0/0", "::1/128"));
+
+    assertThat(all.resolve("203.0.113.9", "1.2.3.4")).isEqualTo("203.0.113.9");
   }
 }

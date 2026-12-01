@@ -30,7 +30,8 @@ services:
       BOULEPLAN_OWNER_EMAIL: ${BOULEPLAN_OWNER_EMAIL:?set BOULEPLAN_OWNER_EMAIL in .env}
       BOULEPLAN_SIGNUP: ${BOULEPLAN_SIGNUP:-invite}
       BOULEPLAN_INVITED_EMAILS: ${BOULEPLAN_INVITED_EMAILS:-}
-      # Only the web container reaches the API, over the private network.
+      # Only the web container reaches the API, over the private network. The edge proxy in front of
+      # it must overwrite X-Forwarded-For with the real client address.
       BOULEPLAN_TRUSTED_PROXIES: ${BOULEPLAN_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       APP_BASE_URL: ${APP_BASE_URL:?set APP_BASE_URL in .env}
       SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST in .env}
