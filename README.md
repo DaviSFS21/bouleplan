@@ -10,7 +10,7 @@ The name comes from the Boulé, the council of ancient Athens that prepared the 
 | --- | --- | --- |
 | [`api/`](api/README.md) | REST backend | Java 21, Quarkus (imperative, Panache), Gradle (Kotlin DSL), Flyway |
 | [`web/`](web/README.md) | Frontend | Next.js (App Router), React, TypeScript, pnpm, Vitest |
-| `compose.yaml` | PostgreSQL for local development; with `--profile dev`, the API and the web app too | Docker Compose |
+| `compose.yaml` | PostgreSQL for local development; with `--profile dev`, the API, the web app and Mailpit (which catches the sign-in emails) too | Docker Compose |
 | `compose.prod.yaml` | Single-host deployment: PostgreSQL, the API and the web app from their production images | Docker Compose |
 | `docker/` | Development image of the web app | Docker |
 | `.github/workflows/` | CI | GitHub Actions + SonarQube Cloud |
@@ -27,6 +27,8 @@ From the repository root, create your local `.env` once, then set `DB_PASSWORD` 
 ```bash
 cp .env.example .env
 ```
+
+Set `BOULEPLAN_OWNER_EMAIL` in `.env` as well: the data that existed before sign-in becomes the account with that email. There are no passwords: you sign in with a link and code sent by email, or with Google. In development the emails go to Mailpit (http://localhost:8025, started by `docker compose --profile dev up -d mailpit`), and the first account must use `BOULEPLAN_OWNER_EMAIL` or an email in `BOULEPLAN_INVITED_EMAILS`.
 
 If a PostgreSQL installed on your machine already uses port 5432, set `DB_PORT` in `.env` to a free port, such as `5433`. Otherwise the API connects to that server instead of the container and fails with a password authentication error.
 
@@ -70,9 +72,9 @@ Plain `docker compose up -d` still starts only the database.
 
 ## End-to-end tests
 
-Playwright tests in [`web/e2e/`](web/e2e) drive the real UI against the real API and PostgreSQL. They start no servers and **delete every initiative (and everything under it) before each test**, so point them only at a disposable database.
+Playwright tests in [`web/e2e/`](web/e2e) drive the real UI against the real API and PostgreSQL. They start no servers and **reset the database before each test**: they delete every initiative (and everything under it), every account except the owner's, and the sign-in tokens and Google identities (the owner and its sessions stay). Point them only at a disposable database.
 
-1. Start the database, the API and the frontend as in [Running locally](#running-locally).
+1. Start the database, the API, the frontend and Mailpit as in [Running locally](#running-locally). The API needs `BOULEPLAN_OWNER_EMAIL` equal to `E2E_OWNER_EMAIL` and the test emails in `BOULEPLAN_INVITED_EMAILS` (`ana@example.test`, `bruno@example.test`).
 2. Install the browser once: `cd web && pnpm exec playwright install chromium`.
 3. Run the tests:
 
@@ -85,15 +87,17 @@ E2E_DATABASE_URL=postgresql://<DB_USERNAME>:<DB_PASSWORD>@localhost:<DB_PORT>/<D
 | ------------------ | ----------------------- | ----------------------------------------------------------------- |
 | `E2E_DATABASE_URL` | none (required)         | Database the tests reset; use the values from your `.env`         |
 | `E2E_BASE_URL`     | `http://localhost:3000` | Where the frontend is served                                      |
+| `MAILPIT_URL`      | none (required)         | Mailpit API the tests read the sign-in emails from, such as `http://localhost:8025` |
+| `E2E_OWNER_EMAIL`  | `owner@example.test`    | The owner's email; must equal the API's `BOULEPLAN_OWNER_EMAIL`   |
 | `PW_CHROMIUM_PATH` | Playwright's own        | Chromium executable to use instead of the one Playwright installs |
 
-CI runs the same tests in the `e2e` job, against the production images started with `compose.prod.yaml`.
+CI runs the same tests in the `e2e` job, against the production images started with `compose.prod.yaml` plus `compose.ci.yaml`, which adds Mailpit (`MAILPIT_URL=http://localhost:8025`), dummy sign-in settings and a Google stub expected on port 9099 of the host (the API reaches it through `host.docker.internal`).
 
 ## Deploying
 
 `compose.prod.yaml` runs PostgreSQL, the API and the web app on a single host, from images built out of `api/Dockerfile` and `web/Dockerfile`. Only the web port is published; the API and the database stay on the internal network.
 
-1. Copy `.env.example` to `.env` and fill it in. Set a strong `DB_PASSWORD` (the compose file refuses an empty one), and set `WEB_PORT` if 3000 is taken.
+1. Copy `.env.example` to `.env` and fill it in. Set a strong `DB_PASSWORD` (the compose file refuses an empty one), and set `WEB_PORT` if 3000 is taken. Also set `BOULEPLAN_OWNER_EMAIL` (your account), `BOULEPLAN_INVITED_EMAILS` (who else may sign up), `APP_BASE_URL` (the public address of the web app) and the SMTP server that sends the sign-in emails (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`; Resend works over SMTP). `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are optional: without them the Google button is hidden, and with them the redirect URI to register is `APP_BASE_URL/api/auth/google/callback`. See the table in [`api/README.md`](api/README.md#production).
 2. Build and start everything:
 
    ```bash

@@ -2,6 +2,17 @@
     "openapi": "3.1.0",
     "components": {
         "schemas": {
+            "AuthConfig": {
+                "required": [
+                    "googleEnabled"
+                ],
+                "type": "object",
+                "properties": {
+                    "googleEnabled": {
+                        "type": "boolean"
+                    }
+                }
+            },
             "CalendarEvent": {
                 "required": [
                     "id",
@@ -393,6 +404,19 @@
                     }
                 }
             },
+            "RenameAccountRequest": {
+                "type": "object",
+                "required": [
+                    "name"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 120,
+                        "minLength": 1
+                    }
+                }
+            },
             "SaveIntrospectionAnswer": {
                 "type": "object",
                 "required": [
@@ -481,6 +505,47 @@
                     },
                     "updatedAt": {
                         "$ref": "#/components/schemas/OffsetDateTime"
+                    }
+                }
+            },
+            "SignIn": {
+                "required": [
+                    "user",
+                    "isNew"
+                ],
+                "type": "object",
+                "properties": {
+                    "user": {
+                        "$ref": "#/components/schemas/User"
+                    },
+                    "isNew": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "StartEmailRequest": {
+                "type": "object",
+                "required": [
+                    "email"
+                ],
+                "properties": {
+                    "email": {
+                        "type": "string",
+                        "maxLength": 254
+                    }
+                }
+            },
+            "StartEmailResponse": {
+                "required": [
+                    "status"
+                ],
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "examples": [
+                            "accepted"
+                        ]
                     }
                 }
             },
@@ -775,10 +840,54 @@
                         "format": "date"
                     }
                 }
+            },
+            "User": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "name",
+                    "email"
+                ],
+                "properties": {
+                    "id": {
+                        "$ref": "#/components/schemas/UUID"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string"
+                    }
+                }
+            },
+            "VerifyEmailRequest": {
+                "type": "object",
+                "properties": {
+                    "token": {
+                        "type": "string",
+                        "description": "Token of the emailed link"
+                    },
+                    "email": {
+                        "type": "string",
+                        "maxLength": 254,
+                        "description": "With code: the address the code was sent to"
+                    },
+                    "code": {
+                        "type": "string",
+                        "pattern": "^[0-9]{6}$",
+                        "description": "The six-digit code"
+                    }
+                }
             }
         }
     },
     "tags": [
+        {
+            "name": "Account"
+        },
+        {
+            "name": "Auth"
+        },
         {
             "name": "Epics"
         },
@@ -796,6 +905,359 @@
         }
     ],
     "paths": {
+        "/account": {
+            "patch": {
+                "summary": "Renames the account",
+                "operationId": "updateAccount",
+                "tags": [
+                    "Account"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/merge-patch+json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RenameAccountRequest"
+                            }
+                        },
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RenameAccountRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The updated account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/User"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Rule violation or malformed request",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No valid session",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "summary": "Deactivates the account, revokes its sessions and purges it after 30 days",
+                "operationId": "deleteAccount",
+                "tags": [
+                    "Account"
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Deletion requested"
+                    },
+                    "401": {
+                        "description": "No valid session",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/config": {
+            "get": {
+                "summary": "Sign-in methods this server offers",
+                "operationId": "getAuthConfig",
+                "tags": [
+                    "Auth"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The configuration",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthConfig"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/email/start": {
+            "post": {
+                "summary": "Emails a one-time link and code; the answer never reveals whether one was sent",
+                "operationId": "startEmailSignIn",
+                "tags": [
+                    "Auth"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StartEmailRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StartEmailResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed request or an address that cannot be an email",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many attempts",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/email/verify": {
+            "post": {
+                "summary": "Signs in with the emailed token, or with the email and the six-digit code",
+                "operationId": "verifyEmailSignIn",
+                "tags": [
+                    "Auth"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/VerifyEmailRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Signed in; the session cookie is set",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SignIn"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed request, or a token or code that is wrong or has expired",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many attempts",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/google/callback": {
+            "get": {
+                "summary": "Completes the Google sign-in and redirects into the app",
+                "operationId": "finishGoogleSignIn",
+                "tags": [
+                    "Auth"
+                ],
+                "parameters": [
+                    {
+                        "name": "code",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "error",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "state",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "__Host-bp_oauth",
+                        "in": "cookie",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "302": {
+                        "description": "Redirect to the app, or to the sign-in page with an error"
+                    },
+                    "404": {
+                        "description": "Google sign-in is not enabled"
+                    }
+                }
+            }
+        },
+        "/auth/google/start": {
+            "get": {
+                "summary": "Redirects to Google to sign in",
+                "operationId": "startGoogleSignIn",
+                "tags": [
+                    "Auth"
+                ],
+                "responses": {
+                    "302": {
+                        "description": "Redirect to Google"
+                    },
+                    "404": {
+                        "description": "Google sign-in is not enabled"
+                    }
+                }
+            }
+        },
+        "/auth/me": {
+            "get": {
+                "summary": "The signed-in account",
+                "operationId": "getCurrentUser",
+                "tags": [
+                    "Auth"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/User"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No valid session",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/sign-out": {
+            "post": {
+                "summary": "Revokes this session and clears the cookie",
+                "operationId": "signOut",
+                "tags": [
+                    "Auth"
+                ],
+                "parameters": [
+                    {
+                        "name": "__Host-bp_session",
+                        "in": "cookie",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Signed out"
+                    },
+                    "401": {
+                        "description": "No valid session",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/sign-out-everywhere": {
+            "post": {
+                "summary": "Revokes every session of the account and clears the cookie",
+                "operationId": "signOutEverywhere",
+                "tags": [
+                    "Auth"
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Signed out everywhere"
+                    },
+                    "401": {
+                        "description": "No valid session",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/calendar-events": {
             "post": {
                 "summary": "Creates a fixed event",

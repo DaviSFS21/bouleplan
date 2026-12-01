@@ -117,6 +117,11 @@ jobs:
       DB_USERNAME: bouleplan
       DB_PASSWORD: e2e-password
       COMPOSE_FILE: compose.prod.yaml:compose.ci.yaml
+      # Dummy sign-in settings; compose.ci.yaml sets the rest and Mailpit catches the emails.
+      BOULEPLAN_OWNER_EMAIL: owner@example.test
+      APP_BASE_URL: http://localhost:3000
+      SMTP_HOST: mailpit
+      SMTP_FROM: Bouleplan <no-reply@example.test>
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -165,6 +170,8 @@ jobs:
         working-directory: web
         env:
           E2E_DATABASE_URL: postgresql://${{ env.DB_USERNAME }}:${{ env.DB_PASSWORD }}@localhost:5432/${{ env.DB_NAME }}
+          MAILPIT_URL: http://localhost:8025
+          E2E_OWNER_EMAIL: ${{ env.BOULEPLAN_OWNER_EMAIL }}
         run: pnpm e2e
 
       - name: Container logs (on failure)

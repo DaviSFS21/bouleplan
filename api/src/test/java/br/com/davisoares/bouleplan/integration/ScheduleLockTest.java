@@ -3,6 +3,7 @@ package br.com.davisoares.bouleplan.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import br.com.davisoares.bouleplan.TestData;
+import br.com.davisoares.bouleplan.TestUsers;
 import br.com.davisoares.bouleplan.application.port.in.CreateCalendarEventCommand;
 import br.com.davisoares.bouleplan.application.port.in.CreateInitiativeUseCase;
 import br.com.davisoares.bouleplan.application.port.in.CreateScheduledItemCommand;
@@ -12,7 +13,6 @@ import br.com.davisoares.bouleplan.application.port.in.ManageScheduledItemsUseCa
 import br.com.davisoares.bouleplan.application.port.in.UpdateCalendarEventCommand;
 import br.com.davisoares.bouleplan.application.port.in.UpdateInitiativeCommand.Change;
 import br.com.davisoares.bouleplan.application.port.in.UpdateScheduledItemCommand;
-import br.com.davisoares.bouleplan.application.port.out.CurrentUser;
 import br.com.davisoares.bouleplan.domain.Initiative;
 import br.com.davisoares.bouleplan.domain.Task;
 import br.com.davisoares.bouleplan.domain.TaskPriority;
@@ -40,7 +40,6 @@ class ScheduleLockTest {
   @Inject CreateTaskUseCase createTask;
   @Inject ManageScheduledItemsUseCase manageItems;
   @Inject ManageCalendarEventsUseCase manageEvents;
-  @Inject CurrentUser currentUser;
   @Inject EntityManager entityManager;
 
   private UUID initiativeId;
@@ -56,7 +55,7 @@ class ScheduleLockTest {
   private void holdUser() {
     entityManager
         .createNativeQuery("select id from app_user where id = ?1 for update")
-        .setParameter(1, currentUser.id())
+        .setParameter(1, TestUsers.OWNER_ID)
         .getResultList();
   }
 

@@ -13,7 +13,7 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 
 import br.com.davisoares.bouleplan.TestData;
-import br.com.davisoares.bouleplan.application.port.out.CurrentUser;
+import br.com.davisoares.bouleplan.TestUsers;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -41,7 +41,6 @@ class IntrospectionResourceTest {
   private static final String CLOSED_AT = "closedAt";
 
   @Inject EntityManager entityManager;
-  @Inject CurrentUser currentUser;
 
   @BeforeEach
   void prepare() {
@@ -196,7 +195,7 @@ class IntrospectionResourceTest {
                   "insert into introspection (id, user_id, week_start, answers)"
                       + " values (?1, ?2, ?3, cast(?4 as jsonb))")
               .setParameter(1, UUID.randomUUID())
-              .setParameter(2, currentUser.id())
+              .setParameter(2, TestUsers.OWNER_ID)
               .setParameter(3, LocalDate.parse(WEEK))
               .setParameter(
                   4, "[{\"key\": \"went_well\", \"prompt\": \"Old question?\", \"answer\": \"\"}]")
@@ -238,7 +237,7 @@ class IntrospectionResourceTest {
                   "insert into introspection (id, user_id, week_start, answers)"
                       + " values (?1, ?2, ?3, cast(?4 as jsonb))")
               .setParameter(1, UUID.randomUUID())
-              .setParameter(2, currentUser.id())
+              .setParameter(2, TestUsers.OWNER_ID)
               .setParameter(3, LocalDate.parse(WEEK))
               .setParameter(
                   4,

@@ -37,6 +37,16 @@ services:
       DB_NAME: ${DB_NAME:?set DB_NAME in .env}
       DB_USERNAME: ${DB_USERNAME:?set DB_USERNAME in .env}
       DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      BOULEPLAN_OWNER_EMAIL: ${BOULEPLAN_OWNER_EMAIL:?set BOULEPLAN_OWNER_EMAIL in .env}
+      BOULEPLAN_SIGNUP: ${BOULEPLAN_SIGNUP:-invite}
+      BOULEPLAN_INVITED_EMAILS: ${BOULEPLAN_INVITED_EMAILS:-}
+      BOULEPLAN_TRUSTED_PROXIES: ${BOULEPLAN_TRUSTED_PROXIES:-127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_TLS: "false"
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     volumes:
       - ./api:/workspace/api
       # Build output stays in volumes, so the container never writes root-owned files into api/.
@@ -48,6 +58,17 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  # Catches the sign-in emails of the dev profile; read them at http://localhost:8025.
+  mailpit:
+    profiles: [dev]
+    image: axllent/mailpit:v1.27
+    ports:
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+      # Also lets an API started with `./gradlew quarkusDev` on the host send mail.
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
 
   web:
     profiles: [dev]

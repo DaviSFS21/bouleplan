@@ -20,6 +20,11 @@ dependencies {
     implementation("io.quarkus:quarkus-smallrye-health")
     implementation("io.quarkus:quarkus-smallrye-openapi")
     implementation("io.quarkus:quarkus-arc")
+    implementation("io.quarkus:quarkus-security")
+    implementation("io.quarkus:quarkus-mailer")
+    implementation("io.quarkus:quarkus-scheduler")
+    // Verifies the Google ID token signature; the version comes from the Quarkus BOM.
+    implementation("org.bitbucket.b_c:jose4j")
 
     testImplementation("io.quarkus:quarkus-junit5")
     testImplementation("io.quarkus:quarkus-jacoco")

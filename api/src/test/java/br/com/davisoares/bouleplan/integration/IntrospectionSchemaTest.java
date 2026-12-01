@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import br.com.davisoares.bouleplan.TestData;
-import br.com.davisoares.bouleplan.application.port.out.CurrentUser;
+import br.com.davisoares.bouleplan.TestUsers;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
@@ -19,7 +19,6 @@ import org.junit.jupiter.api.Test;
 @QuarkusTest
 class IntrospectionSchemaTest {
 
-  @Inject CurrentUser currentUser;
   @Inject EntityManager entityManager;
 
   private IntrospectionRows rows;
@@ -27,7 +26,7 @@ class IntrospectionSchemaTest {
   @BeforeEach
   void prepare() {
     TestData.deleteAllInitiatives();
-    rows = new IntrospectionRows(entityManager, currentUser.id());
+    rows = new IntrospectionRows(entityManager, TestUsers.OWNER_ID);
   }
 
   @Test

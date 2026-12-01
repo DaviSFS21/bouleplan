@@ -11,7 +11,9 @@ docker compose up -d db   # from the repository root
 ./gradlew quarkusDev
 ```
 
-The `dev` profile connects to the PostgreSQL from the root `compose.yaml` on `localhost:5432`. Credentials (`DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`) come from the root `.env` file (copy `.env.example`), which `build.gradle.kts` passes to `quarkusDev`.
+The `dev` profile connects to the PostgreSQL from the root `compose.yaml` on `localhost:5432`. Credentials (`DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`) and the sign-in settings (`BOULEPLAN_OWNER_EMAIL` is required) come from the root `.env` file (copy `.env.example`), which `build.gradle.kts` passes to `quarkusDev`.
+
+Sign-in emails go to Mailpit: start it with `docker compose --profile dev up -d mailpit` and read them at http://localhost:8025.
 
 ## Verification
 
@@ -20,6 +22,8 @@ The `dev` profile connects to the PostgreSQL from the root `compose.yaml` on `lo
 ```
 
 Tests use Dev Services (Testcontainers) with `postgres:17-alpine`; Docker must be running.
+
+REST tests get the seeded owner's session (and the allowed `Origin`) from `OwnerSession`, unless the class is `@Anonymous` and sends its own through `TestUsers`. `TestClock` pins the time. Use cases called outside an HTTP request run as the owner (`OwnerFallbackCurrentUser`).
 
 ## Formatting
 
@@ -44,7 +48,33 @@ hexagonal architecture on the production classes:
    `org.jboss.resteasy`). JPA and Panache are allowed, because entities carry the business rules.
 6. No dependency cycles between the top-level slices `domain`, `application` and `adapter`.
 
+## Accounts and sign-in
+
+There are no passwords: a user signs in with a one-time link and six-digit code sent by email, or with Google. Every endpoint except `/auth/config`, `/auth/email/*`, `/auth/google/*` and `/q/health/*` needs a session, and answers 401 `auth.required` without one (`quarkus.http.auth.permission.*` in `application.properties` protects everything by default; `AuthProtectionTest` walks the OpenAPI document to prove it).
+
+- **Session**: an opaque 256-bit token in the cookie `__Host-bp_session` (`HttpOnly; Secure; SameSite=Lax; Path=/`, no `Domain`). Only its SHA-256 is stored (`user_session`). It lasts 30 days, sliding: the expiry and `last_seen_at` move forward at most once an hour, and the cookie is sent again then. `SessionAuthenticationMechanism` builds the Quarkus `SecurityIdentity` (principal name = user id) and `SessionCurrentUser` reads it, so use cases never see HTTP.
+- **Email**: `POST /auth/email/start` always answers 202 with the same body. It emails a link (`APP_BASE_URL/entrar/confirmar?token=...`, which only the web page POSTs, never a GET, because mail scanners open links) and a code, to an existing account or, in invite-only mode, an invited email. Each email voids the previous unused tokens. A token lasts 15 minutes, works once, and allows 5 wrong codes. A `login_token` row is kept even when nothing is sent, so the limits cannot reveal which emails exist. Eligibility is checked again at verification.
+- **Google**: authorization code flow with PKCE; `state`, `nonce` and the verifier travel in the short-lived cookie `__Host-bp_oauth`. The ID token is verified with jose4j (signature through the JWKS, `iss`, `aud`, `exp`, `nonce`; `email_verified` is checked on the claims). Accounts are keyed by `sub`; an existing account with the same verified email is linked; a new one needs an invite. The endpoints answer 404 without `GOOGLE_CLIENT_ID`, and the callback always redirects to `APP_BASE_URL` (`/`, or `/entrar?erro=convite|google`).
+- **Invite-only**: `BOULEPLAN_SIGNUP=invite` (default) with `BOULEPLAN_INVITED_EMAILS`, or `open`. Existing accounts can always sign in.
+- **Limits**: 5 emails per address per 15 minutes (counted in `login_token`, so it survives restarts), 20 starts per client address per hour and 10 verifications per client address per 15 minutes (in memory). All three are configurable (`BOULEPLAN_AUTH_STARTS_PER_EMAIL`, `BOULEPLAN_AUTH_STARTS_PER_ADDRESS`, `BOULEPLAN_AUTH_VERIFIES_PER_ADDRESS`). The client address is the peer, unless the peer is in `BOULEPLAN_TRUSTED_PROXIES`: then it is the rightmost `X-Forwarded-For` hop that is not a trusted proxy.
+- **CSRF**: besides `SameSite=Lax`, an unsafe method (anything but GET, HEAD, OPTIONS) must carry an `Origin` equal to `APP_BASE_URL`, else 403 `auth.origin`.
+- **Deleting an account** (`DELETE /account`) stamps `deletion_requested_at` and revokes every session at once. Signing in again cancels it. A daily job (03:17 UTC) hard-deletes the accounts whose request is older than 30 days, with all their data, and drops expired sessions and old login tokens.
+- **Isolation**: every query is scoped to the current user, and another user's resource answers 404, never 403. `DataIsolationTest` tries every endpoint that takes an id as a second user, and fails when an endpoint has no case.
+
 ## REST API
+
+| Method | Path | Result |
+| --- | --- | --- |
+| `GET` | `/auth/config` | 200 `{googleEnabled}`; public |
+| `POST` | `/auth/email/start` | 202 `{status}`, the same for every address; body `{email}`; 400 `auth.email.invalid`; 429 `auth.rate-limited`; public |
+| `POST` | `/auth/email/verify` | 200 `{user: {id, name, email}, isNew}` and the session cookie; body `{token}` or `{email, code}`; 400 `auth.code.invalid` or `auth.code.expired`; 429 `auth.rate-limited`; public |
+| `GET` | `/auth/google/start` | 302 to Google, with the `__Host-bp_oauth` cookie; 404 when Google is not configured; public |
+| `GET` | `/auth/google/callback` | 302 to `APP_BASE_URL` with the session cookie, or to `/entrar?erro=convite` or `/entrar?erro=google`; public |
+| `GET` | `/auth/me` | 200 `{id, name, email}` |
+| `POST` | `/auth/sign-out` | 204, revokes this session and clears the cookie |
+| `POST` | `/auth/sign-out-everywhere` | 204, revokes every session of the account |
+| `PATCH` | `/account` | 200 `{id, name, email}`; body `{name}`, 1 to 120 characters, trimmed: 400 `account.name.blank`, `account.name.too-long`, `account.name.invalid-characters` |
+| `DELETE` | `/account` | 204, deactivates the account now and purges it after 30 days |
 
 | Method | Path | Result |
 | --- | --- | --- |
@@ -141,6 +171,10 @@ Clients show their own (pt-BR) text chosen by `code`, never `detail`.
 | `/problems/rule-violation` | 400 | the domain rule: `initiative.name.blank`, `initiative.name.too-long`, `initiative.name.invalid-characters`, `initiative.description.too-long`, `initiative.description.invalid-characters`, `initiative.deadline.invalid`, `initiative.color.required`, `initiative.color.invalid`, `epic.name.blank`, `epic.name.too-long`, `epic.name.invalid-characters`, `task.title.blank`, `task.title.too-long`, `task.title.invalid-characters`, `task.description.too-long`, `task.description.invalid-characters`, `task.deadline.invalid`, `task.effort.invalid`, `task.planned-week.invalid`, `calendar-event.title.blank`, `calendar-event.title.too-long`, `calendar-event.title.invalid-characters`, `calendar-event.time.invalid`, `scheduled-item.time.invalid`, `planner.week.invalid`, `introspection.week.invalid`, `introspection.answer.too-long`, `introspection.answer.invalid-characters` |
 | `/problems/rule-violation` | 409 | `scheduled-item.overlap`, `scheduled-item.duplicate`, `introspection.closed` |
 | `/problems/rule-violation` | 422 | `task.blocker.self`, `task.blocker.cycle`, `scheduled-item.task-done`, `introspection.week.future` |
+| `/problems/rule-violation` | 400 | `auth.email.invalid`, `auth.code.invalid`, `auth.code.expired`, `account.name.blank`, `account.name.too-long`, `account.name.invalid-characters` |
+| `/problems/auth` | 401 | `auth.required` |
+| `/problems/auth` | 403 | `auth.origin` |
+| `/problems/auth` | 429 | `auth.rate-limited` |
 | `/problems/malformed-request` | 400 | `http.400` |
 | `/problems/http-error` | framework status (404, 405, 415...) | `http.<status>` |
 | `/problems/internal` | 500 | `internal` (message logged, never returned) |
@@ -198,4 +232,18 @@ build reads their versions to configure the Gradle plugins.
 
 ## Production
 
-Required environment variables: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`.
+Required environment variables: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `BOULEPLAN_OWNER_EMAIL`, `APP_BASE_URL`, `SMTP_HOST`, `SMTP_FROM`.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `BOULEPLAN_OWNER_EMAIL` | none (required) | Email of the account that owns the data seeded before sign-in; Flyway placeholder `ownerEmail` of `V10` (tests use `owner@example.test`) |
+| `BOULEPLAN_SIGNUP` | `invite` | `invite` or `open` |
+| `BOULEPLAN_INVITED_EMAILS` | empty | Comma-separated emails that may create an account in invite-only mode |
+| `APP_BASE_URL` | `http://localhost:3000` in dev, required in prod | Public address of the web app: email links, redirects and the `Origin` check |
+| `BOULEPLAN_TRUSTED_PROXIES` | `127.0.0.1/32,::1/128` | Addresses or CIDR ranges allowed to set `X-Forwarded-For` (the compose files set the private ranges) |
+| `BOULEPLAN_AUTH_STARTS_PER_EMAIL`, `BOULEPLAN_AUTH_STARTS_PER_ADDRESS`, `BOULEPLAN_AUTH_VERIFIES_PER_ADDRESS` | `5`, `20`, `10` | The rate limits above |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | `localhost`, `1025`, empty, empty, `Bouleplan <no-reply@bouleplan.local>` | SMTP server of the sign-in emails (Mailpit in dev, Resend in production) |
+| `SMTP_TLS` | `false` | `true` for implicit TLS (port 465) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | empty | Google sign-in is off without them |
+| `GOOGLE_REDIRECT_URI` | `APP_BASE_URL/api/auth/google/callback` | Callback registered with the Google client |
+| `GOOGLE_ISSUER`, `GOOGLE_AUTHORIZATION_ENDPOINT`, `GOOGLE_TOKEN_ENDPOINT`, `GOOGLE_JWKS_URI` | Google's | Point the flow at a stub in tests and end-to-end runs |

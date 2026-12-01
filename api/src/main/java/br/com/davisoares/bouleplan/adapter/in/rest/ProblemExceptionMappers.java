@@ -1,5 +1,7 @@
 package br.com.davisoares.bouleplan.adapter.in.rest;
 
+import br.com.davisoares.bouleplan.application.port.in.AuthenticationRequiredException;
+import br.com.davisoares.bouleplan.application.port.in.RateLimitedException;
 import br.com.davisoares.bouleplan.domain.DomainRuleViolation;
 import br.com.davisoares.bouleplan.domain.FutureWeekException;
 import br.com.davisoares.bouleplan.domain.IntrospectionClosedException;
@@ -20,6 +22,7 @@ import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
 public class ProblemExceptionMappers {
 
   private static final String RULE_VIOLATION_TYPE = "/problems/rule-violation";
+  private static final String AUTH_TYPE = "/problems/auth";
   private static final String RULE_VIOLATION_TITLE = "Rule violation";
   private static final Logger LOG = Logger.getLogger(ProblemExceptionMappers.class);
 
@@ -63,6 +66,20 @@ public class ProblemExceptionMappers {
   public RestResponse<Problem> scheduleRefused(ScheduleRefusedException exception) {
     return problem(
         422, RULE_VIOLATION_TYPE, RULE_VIOLATION_TITLE, exception.code(), exception.getMessage());
+  }
+
+  /** A request without a valid session. */
+  @ServerExceptionMapper
+  public RestResponse<Problem> authenticationRequired(AuthenticationRequiredException exception) {
+    return problem(
+        401, AUTH_TYPE, "Authentication required", "auth.required", "A valid session is required");
+  }
+
+  /** Too many sign-in attempts. */
+  @ServerExceptionMapper
+  public RestResponse<Problem> rateLimited(RateLimitedException exception) {
+    return problem(
+        429, AUTH_TYPE, "Too many requests", "auth.rate-limited", exception.getMessage());
   }
 
   /** Mistyped JSON body; outranks Quarkus' built-in mapper, which answers with plain JSON. */

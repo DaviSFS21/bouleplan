@@ -3,9 +3,9 @@ package br.com.davisoares.bouleplan.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import br.com.davisoares.bouleplan.TestData;
+import br.com.davisoares.bouleplan.TestUsers;
 import br.com.davisoares.bouleplan.application.port.in.AnswerChange;
 import br.com.davisoares.bouleplan.application.port.in.ManageIntrospectionUseCase;
-import br.com.davisoares.bouleplan.application.port.out.CurrentUser;
 import br.com.davisoares.bouleplan.domain.IntrospectionAnswer;
 import br.com.davisoares.bouleplan.domain.IntrospectionClosedException;
 import io.quarkus.test.junit.QuarkusTest;
@@ -28,7 +28,6 @@ class IntrospectionConcurrencyTest {
   private static final LocalDate WEEK = IntrospectionRows.MONDAY;
 
   @Inject ManageIntrospectionUseCase introspections;
-  @Inject CurrentUser currentUser;
   @Inject EntityManager entityManager;
 
   private IntrospectionRows rows;
@@ -36,7 +35,7 @@ class IntrospectionConcurrencyTest {
   @BeforeEach
   void prepare() {
     TestData.deleteAllInitiatives();
-    rows = new IntrospectionRows(entityManager, currentUser.id());
+    rows = new IntrospectionRows(entityManager, TestUsers.OWNER_ID);
   }
 
   private void clear() {
