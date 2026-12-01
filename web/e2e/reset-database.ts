@@ -15,10 +15,7 @@ export async function resetDatabase(): Promise<void> {
     await client.query('delete from calendar_event');
     await client.query('delete from introspection');
     await client.query('delete from login_token');
-    await client.query(
-      'delete from user_identity where user_id in (select id from app_user where email <> $1)',
-      [OWNER_EMAIL],
-    );
+    await client.query('delete from user_identity');
     await client.query(
       'delete from user_session where user_id in (select id from app_user where email <> $1)',
       [OWNER_EMAIL],

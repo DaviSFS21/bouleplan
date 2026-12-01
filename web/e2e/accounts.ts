@@ -23,9 +23,14 @@ export async function newSignedOutContext(browser: Browser): Promise<BrowserCont
   });
 }
 
-export async function requestLink(page: Page, email: string) {
+// The page's own alerts: Next.js keeps an empty one for route announcements.
+export function alertOf(page: Page) {
+  return page.locator('[role="alert"]:not(#__next-route-announcer__)');
+}
+
+export async function requestLink(page: Page, email: string, { visit = true } = {}) {
   await clearMailbox(email);
-  await page.goto('/entrar');
+  if (visit) await page.goto('/entrar');
   await page.getByLabel('E-mail').fill(email);
   await page.getByRole('button', { name: 'Receber link de acesso' }).click();
   await expect(

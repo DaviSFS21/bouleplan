@@ -4,6 +4,7 @@ import { useRef, useState, type SubmitEvent } from 'react';
 import { useAuthConfig, useStartEmailSignIn } from '@/api/auth';
 import {
   ACCOUNT_DELETED_NOTICE,
+  GOOGLE_FAILED_MESSAGE,
   BLANK_EMAIL_MESSAGE,
   INVITE_ONLY_MESSAGE,
   startEmailMessage,
@@ -11,7 +12,7 @@ import {
 import { TextField } from './text-field';
 import styles from './auth.module.css';
 
-export type SignInNotice = 'invite' | 'account-deleted' | null;
+export type SignInNotice = 'invite' | 'google' | 'account-deleted' | null;
 
 interface EmailFormProps {
   initialEmail: string;
@@ -50,6 +51,11 @@ export function EmailForm({ initialEmail, notice, onSent }: Readonly<EmailFormPr
       {notice === 'invite' ? (
         <p role="alert" className={[styles.notice, styles.noticeError].join(' ')}>
           {INVITE_ONLY_MESSAGE}
+        </p>
+      ) : null}
+      {notice === 'google' ? (
+        <p role="alert" className={[styles.notice, styles.noticeError].join(' ')}>
+          {GOOGLE_FAILED_MESSAGE}
         </p>
       ) : null}
       {notice === 'account-deleted' ? (

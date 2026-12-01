@@ -6,9 +6,11 @@ export const SESSION_COOKIE = '__Host-bp_session';
 export function proxy(request: NextRequest) {
   if (request.cookies.has(SESSION_COOKIE)) return NextResponse.next();
   const { pathname, search } = request.nextUrl;
-  const target =
+  const target = request.nextUrl.clone();
+  target.pathname = '/entrar';
+  target.search =
     pathname === '/' && search === '' ? '' : `?volta=${encodeURIComponent(pathname + search)}`;
-  return new NextResponse(null, { status: 307, headers: { location: `/entrar${target}` } });
+  return NextResponse.redirect(target);
 }
 
 export const config = {

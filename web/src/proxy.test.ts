@@ -18,11 +18,13 @@ describe('route guard', () => {
     const response = visit('/semana?semana=2026-11-16');
 
     expect(response.status).toBe(307);
-    expect(response.headers.get('location')).toBe('/entrar?volta=%2Fsemana%3Fsemana%3D2026-11-16');
+    expect(response.headers.get('location')).toBe(
+      'http://web.test/entrar?volta=%2Fsemana%3Fsemana%3D2026-11-16',
+    );
   });
 
   it('sends the board to the sign-in page without a return path', () => {
-    expect(visit('/').headers.get('location')).toBe('/entrar');
+    expect(visit('/').headers.get('location')).toBe('http://web.test/entrar');
   });
 
   it('lets a visit with the session cookie through', () => {

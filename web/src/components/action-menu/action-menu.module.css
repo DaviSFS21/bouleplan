@@ -80,13 +80,13 @@
 .heading {
   display: flex;
   flex-direction: column;
-  padding: 6px 10px;
+  padding: var(--space-2) var(--space-3);
   overflow-wrap: anywhere;
 }
 
 .headingTitle {
   color: var(--tinta);
-  font: 500 14px/20px var(--font-ui);
+  font: var(--type-rotulo);
 }
 
 .headingDetail {

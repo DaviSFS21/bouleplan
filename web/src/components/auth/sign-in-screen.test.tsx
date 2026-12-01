@@ -91,6 +91,15 @@ describe('sign-in page', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Esse e-mail não tem convite');
   });
 
+  it('says so when Google sign-in failed', () => {
+    backend();
+    navigateTo('/entrar?erro=google');
+
+    renderWithQuery(<SignInScreen />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível entrar com o Google.');
+  });
+
   it('tells a visitor whose account was deleted that signing in again cancels it', () => {
     backend();
     navigateTo('/entrar?aviso=conta-excluida');

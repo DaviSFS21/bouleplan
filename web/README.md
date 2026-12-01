@@ -27,7 +27,7 @@ Opens at <http://localhost:3000>.
 | --------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `API_URL` | `http://localhost:8080` | Backend base URL, read at runtime. The route handler in `src/app/api/[...path]/route.ts` proxies `/api/*` to `${API_URL}/*`, so the browser only talks to the same origin. |
 
-The proxy forwards `Cookie`, `Origin`, `User-Agent` and `X-Forwarded-For` (Next.js fills the last one with the client address when no edge proxy sent it), returns every `Set-Cookie` of the API and passes redirects through untouched (Google sign-in). It answers 404 for the API's management paths: only `/q/health/*` is reachable.
+The proxy forwards `Cookie`, `Origin`, `User-Agent` and `X-Forwarded-For` (Next.js fills the last one with the client address when no edge proxy sent it), returns every `Set-Cookie` of the API and passes redirects through untouched (Google sign-in). The path is decoded until stable and normalised (`;params`, dot segments, slashes, backslashes) before it is checked and forwarded, so the API reads exactly what was checked; it answers 404 for the API's management paths (only `/q/health/*` is reachable) and 400 for a path it cannot read.
 
 ## Design system
 
@@ -67,6 +67,7 @@ The proxy forwards `Cookie`, `Origin`, `User-Agent` and `X-Forwarded-For` (Next.
 
 - `e2e/global-setup.ts` signs in as the owner (`E2E_OWNER_EMAIL`, default `owner@example.test`, the account the API seeds from `BOULEPLAN_OWNER_EMAIL`) with the code it reads from Mailpit (`MAILPIT_URL`) and saves the session to `e2e/.auth/owner.json` (git-ignored), which every spec reuses.
 - `resetDatabase` keeps the owner and its sessions and deletes every other account, so specs sign in as `ana@example.test` and `bruno@example.test` (both invited) in their own contexts (`e2e/accounts.ts`). Requests from the specs' API helpers carry an `Origin`, as a browser would.
+- `e2e/google-stub.ts` is a small Google OIDC stand-in (authorize, token with PKCE check, JWKS, RS256 ID token signed with a key made at start) that global setup runs on port 9099 (`GOOGLE_STUB_PORT`); the Google specs choose who it signs in as and skip when `/auth/config` says Google is off.
 - The API trusts `X-Forwarded-For` from the local web server, so each sign-in sends its own address and the per-address limits never trip a test run.
 
 ## Checks

@@ -3,12 +3,15 @@ import {
   ANA,
   BRUNO,
   SIGNED_OUT,
+  alertOf,
+  OWNER_EMAIL,
   newSignedOutContext,
   requestLink,
   signInWithCode,
 } from './accounts';
 import { expectNoSeriousViolations } from './axe';
 import { seedInitiative } from './api-seed';
+import { signInToGoogleAs } from './google-stub';
 import { clearMailbox, mailCount, waitForSignInEmail } from './mailbox';
 import { resetDatabase } from './reset-database';
 
@@ -41,7 +44,7 @@ test.describe('signed out', () => {
 
     await page.goto('/semana');
     await expect(page).toHaveURL(/\/entrar\?volta=%2Fsemana$/);
-    await requestLink(page, ANA);
+    await requestLink(page, ANA, { visit: false });
     const { code } = await waitForSignInEmail(ANA);
     const field = page.getByLabel('Código de 6 números');
     await expect(field).toHaveAttribute('inputmode', 'numeric');
@@ -72,7 +75,7 @@ test.describe('signed out', () => {
     await page.getByLabel('Código de 6 números').fill(wrong);
     await page.getByRole('button', { name: 'Entrar' }).click();
 
-    await expect(page.getByRole('alert')).toContainText('Esse código ou link não é válido');
+    await expect(alertOf(page)).toContainText('Esse código ou link não é válido');
     await page.getByLabel('Código de 6 números').fill(code);
     await page.getByRole('button', { name: 'Entrar' }).click();
     await expect(
@@ -118,7 +121,7 @@ test.describe('signed out', () => {
     await again.goto(link);
     await again.getByRole('button', { name: 'Entrar' }).click();
 
-    await expect(again.getByRole('alert')).toContainText('Esse código ou link');
+    await expect(alertOf(again)).toContainText('Esse código ou link');
     await expect(again.getByRole('link', { name: 'Pedir um novo link' })).toBeVisible();
     await other.close();
     await context.close();
@@ -153,10 +156,44 @@ test.describe('signed out', () => {
     );
   });
 
+  test('visiting an app page signed out lands on sign-in, remembering where to come back to', async ({
+    page,
+  }) => {
+    await page.goto('/semana');
+    await expect(page).toHaveURL(/\/entrar\?volta=%2Fsemana$/);
+    await page.goto('/conta');
+    await expect(page).toHaveURL(/\/entrar\?volta=%2Fconta$/);
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/entrar$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Entrar' })).toBeVisible();
+  });
+
+  test('a return path to another site is ignored after signing in', async ({ browser }) => {
+    const { context, page } = await signedOutPage(browser);
+    await page.goto('/entrar?volta=%2F%09%2Fevil.example%2Fphish');
+    await requestLink(page, ANA, { visit: false });
+    const { code } = await waitForSignInEmail(ANA);
+    await page.getByLabel('Código de 6 números').fill(code);
+    await page.getByRole('button', { name: 'Entrar' }).click();
+    await page.getByRole('button', { name: 'Continuar' }).click();
+
+    await expect(page.getByRole('button', { name: 'Menu da conta' })).toBeVisible();
+    expect(new URL(page.url()).origin).toBe(
+      new URL(process.env.E2E_BASE_URL ?? 'http://localhost:3000').origin,
+    );
+    await context.close();
+  });
+
+  test('a failed Google sign-in says so', async ({ page }) => {
+    await page.goto('/entrar?erro=google');
+
+    await expect(alertOf(page)).toContainText('Não foi possível entrar com o Google.');
+  });
+
   test('a turned-away Google sign-in explains the invite rule', async ({ page }) => {
     await page.goto('/entrar?erro=convite');
 
-    await expect(page.getByRole('alert')).toContainText('não tem convite');
+    await expect(alertOf(page)).toContainText('não tem convite');
   });
 });
 
@@ -233,6 +270,60 @@ test.describe('sessions', () => {
   });
 });
 
+test.describe('Google sign-in through the stub', () => {
+  test.use({ storageState: SIGNED_OUT });
+
+  test.beforeEach(async ({ page }) => {
+    const config = await page.request.get('/api/auth/config');
+    const { googleEnabled } = (await config.json()) as { googleEnabled: boolean };
+    test.skip(!googleEnabled, 'The API has no Google client configured.');
+  });
+
+  test('an invited email gets an account named by Google and lands on the board', async ({
+    browser,
+  }) => {
+    const { context, page } = await signedOutPage(browser);
+    await signInToGoogleAs({ sub: 'google-ana', email: ANA, name: 'Ana do Google' });
+
+    await page.goto('/api/auth/google/start');
+
+    await expect(page).toHaveURL(/\/$/);
+    await page.getByRole('button', { name: 'Menu da conta' }).click();
+    await expect(page.getByRole('menu')).toContainText('Ana do Google');
+    await expect(page.getByRole('menu')).toContainText(ANA);
+    await context.close();
+  });
+
+  test('an email without an invite is turned away with the invite message', async ({ browser }) => {
+    const { context, page } = await signedOutPage(browser);
+    await signInToGoogleAs({ sub: 'google-stranger', email: 'stranger@example.test', name: 'X' });
+
+    await page.goto('/api/auth/google/start');
+
+    await expect(page).toHaveURL(/\/entrar\?erro=convite$/);
+    await expect(alertOf(page)).toContainText('não tem convite');
+    await context.close();
+  });
+
+  test('the owner’s email links Google to the owner account and shows its data', async ({
+    browser,
+  }) => {
+    const owner = await browser.newContext({ storageState: 'e2e/.auth/owner.json' });
+    await seedInitiative((await owner.newPage()).request, 'Reforma do dono', [{ title: 'Pintar' }]);
+    await owner.close();
+    const { context, page } = await signedOutPage(browser);
+    await signInToGoogleAs({ sub: 'google-owner', email: OWNER_EMAIL, name: 'Dono' });
+
+    await page.goto('/api/auth/google/start');
+
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('navigation', { name: 'Iniciativas' })).toContainText(
+      'Reforma do dono',
+    );
+    await context.close();
+  });
+});
+
 test.describe('isolation', () => {
   test.use({ storageState: SIGNED_OUT });
 
@@ -274,7 +365,7 @@ for (const { name, size, touch } of VIEWPORTS) {
       await expectNoSeriousViolations(page);
 
       await page.goto('/entrar?erro=convite');
-      await expect(page.getByRole('alert')).toBeVisible();
+      await expect(alertOf(page)).toBeVisible();
       await expectNoSeriousViolations(page);
 
       await requestLink(page, ANA);

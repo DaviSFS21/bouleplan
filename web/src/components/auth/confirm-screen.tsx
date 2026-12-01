@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useVerifyEmail } from '@/api/auth';
-import type { AuthUser } from '@/api/auth-paths';
+import type { AuthUser } from '@/api/types';
 import { signInMessage } from '@/api/messages';
 import { goTo } from '@/api/session-redirect';
 import { AuthFrame } from './auth-frame';

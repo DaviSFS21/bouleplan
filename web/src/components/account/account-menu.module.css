@@ -31,6 +31,6 @@
   .avatar::after {
     content: '';
     position: absolute;
-    inset: -6px;
+    inset: calc(-1 * var(--space-2));
   }
 }

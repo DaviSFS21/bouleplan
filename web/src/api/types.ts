@@ -33,3 +33,6 @@ export type UpdateScheduledItemRequest = components['schemas']['UpdateScheduledI
 export type Introspection = components['schemas']['Introspection'];
 export type IntrospectionAnswer = components['schemas']['IntrospectionAnswer'];
 export type AnswerKey = components['schemas']['SaveIntrospectionAnswer']['key'];
+
+export type AuthUser = components['schemas']['User'];
+export type SignedIn = components['schemas']['SignIn'];

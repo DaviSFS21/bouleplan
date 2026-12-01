@@ -261,6 +261,7 @@ export function signInMessage(error: unknown): string {
 
 export const INVITE_ONLY_MESSAGE =
   'Esse e-mail não tem convite. Estamos em beta fechado: entre com o e-mail do convite.';
+export const GOOGLE_FAILED_MESSAGE = 'Não foi possível entrar com o Google. Tente de novo.';
 export const ACCOUNT_DELETED_NOTICE =
   'Sua conta foi excluída. Se mudar de ideia, entre de novo em até 30 dias para cancelar a exclusão.';
 

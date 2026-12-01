@@ -89,7 +89,7 @@ html[data-theme='grafite'] .dark {
   border-radius: var(--radius-md);
   background: var(--papel);
   color: var(--tinta);
-  font: 400 16px/24px var(--font-body);
+  font: var(--type-texto);
 }
 
 .code {
@@ -110,7 +110,7 @@ html[data-theme='grafite'] .dark {
 .error {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   margin: 0;
   color: var(--erro);
   font: var(--type-rotulo);

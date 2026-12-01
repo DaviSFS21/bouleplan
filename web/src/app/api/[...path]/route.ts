@@ -1,3 +1,5 @@
+import { isManagementPath, normalizeApiPath, upstreamPath } from './upstream-path';
+
 // Reads API_URL per request: next.config rewrites would freeze it into the build.
 export const dynamic = 'force-dynamic';
 
@@ -23,12 +25,6 @@ function apiOrigin(): string {
   return (process.env.API_URL ?? 'http://localhost:8080').replace(/\/+$/, '');
 }
 
-// Only the management paths a probe needs are reachable; the rest of /q is the API's own console.
-function isBlocked(path: string): boolean {
-  const normalized = path.replace(/^\/+/, '/');
-  return /^\/q(\/|$)/i.test(normalized) && !/^\/q\/health(\/|$)/.test(normalized);
-}
-
 function withPrefix(location: string, origin: string): string {
   const target = new URL(location, origin);
   return `${prefix}${target.pathname}${target.search}`;
@@ -47,8 +43,11 @@ function forwardable(source: Headers, extraDrops: string[]): Headers {
 async function proxy(request: Request): Promise<Response> {
   const origin = apiOrigin();
   const incoming = new URL(request.url);
-  const target = `${origin}${incoming.pathname.slice(prefix.length)}${incoming.search}`;
-  if (isBlocked(incoming.pathname.slice(prefix.length))) return new Response(null, { status: 404 });
+  const rawPath = incoming.pathname.slice(prefix.length);
+  const segments = normalizeApiPath(rawPath);
+  if (segments === null) return new Response(null, { status: 400 });
+  if (isManagementPath(segments)) return new Response(null, { status: 404 });
+  const target = `${origin}${upstreamPath(segments, rawPath.endsWith('/'))}${incoming.search}`;
   const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
 
   let upstream: Response;

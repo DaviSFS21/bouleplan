@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { useStartEmailSignIn, useVerifyEmail } from '@/api/auth';
-import type { SignedIn } from '@/api/auth-paths';
+import type { SignedIn } from '@/api/types';
 import {
   CODE_INCOMPLETE_MESSAGE,
   RESENT_LINK_MESSAGE,

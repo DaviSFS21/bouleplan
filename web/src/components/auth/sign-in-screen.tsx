@@ -2,7 +2,7 @@
 
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import type { AuthUser, SignedIn } from '@/api/auth-paths';
+import type { AuthUser, SignedIn } from '@/api/types';
 import { goTo } from '@/api/session-redirect';
 import { AuthFrame } from './auth-frame';
 import { CodeForm } from './code-form';
@@ -13,6 +13,7 @@ import styles from './auth.module.css';
 
 function noticeOf(params: URLSearchParams): SignInNotice {
   if (params.get('erro') === 'convite') return 'invite';
+  if (params.get('erro') === 'google') return 'google';
   if (params.get('aviso') === 'conta-excluida') return 'account-deleted';
   return null;
 }

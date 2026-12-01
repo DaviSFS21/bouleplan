@@ -2,7 +2,7 @@
 
 import { useRef, useState, type SubmitEvent } from 'react';
 import { useUpdateAccountName } from '@/api/auth';
-import type { AuthUser } from '@/api/auth-paths';
+import type { AuthUser } from '@/api/types';
 import { BLANK_ACCOUNT_NAME_MESSAGE, accountNameMessage } from '@/api/messages';
 import { AuthFrame } from './auth-frame';
 import { TextField } from './text-field';

@@ -6,14 +6,14 @@ The name comes from the Boulé, the council of ancient Athens that prepared the 
 
 ## Repository layout
 
-| Folder | What | Stack |
-| --- | --- | --- |
-| [`api/`](api/README.md) | REST backend | Java 21, Quarkus (imperative, Panache), Gradle (Kotlin DSL), Flyway |
-| [`web/`](web/README.md) | Frontend | Next.js (App Router), React, TypeScript, pnpm, Vitest |
-| `compose.yaml` | PostgreSQL for local development; with `--profile dev`, the API, the web app and Mailpit (which catches the sign-in emails) too | Docker Compose |
-| `compose.prod.yaml` | Single-host deployment: PostgreSQL, the API and the web app from their production images | Docker Compose |
-| `docker/` | Development image of the web app | Docker |
-| `.github/workflows/` | CI | GitHub Actions + SonarQube Cloud |
+| Folder                  | What                                                                                                                            | Stack                                                               |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| [`api/`](api/README.md) | REST backend                                                                                                                    | Java 21, Quarkus (imperative, Panache), Gradle (Kotlin DSL), Flyway |
+| [`web/`](web/README.md) | Frontend                                                                                                                        | Next.js (App Router), React, TypeScript, pnpm, Vitest               |
+| `compose.yaml`          | PostgreSQL for local development; with `--profile dev`, the API, the web app and Mailpit (which catches the sign-in emails) too | Docker Compose                                                      |
+| `compose.prod.yaml`     | Single-host deployment: PostgreSQL, the API and the web app from their production images                                        | Docker Compose                                                      |
+| `docker/`               | Development image of the web app                                                                                                | Docker                                                              |
+| `.github/workflows/`    | CI                                                                                                                              | GitHub Actions + SonarQube Cloud                                    |
 
 ## Prerequisites
 
@@ -83,13 +83,14 @@ cd web
 E2E_DATABASE_URL=postgresql://<DB_USERNAME>:<DB_PASSWORD>@localhost:<DB_PORT>/<DB_NAME> pnpm e2e
 ```
 
-| Variable           | Default                 | What it does                                                      |
-| ------------------ | ----------------------- | ----------------------------------------------------------------- |
-| `E2E_DATABASE_URL` | none (required)         | Database the tests reset; use the values from your `.env`         |
-| `E2E_BASE_URL`     | `http://localhost:3000` | Where the frontend is served                                      |
-| `MAILPIT_URL`      | none (required)         | Mailpit API the tests read the sign-in emails from, such as `http://localhost:8025` |
-| `E2E_OWNER_EMAIL`  | `owner@example.test`    | The owner's email; must equal the API's `BOULEPLAN_OWNER_EMAIL`   |
-| `PW_CHROMIUM_PATH` | Playwright's own        | Chromium executable to use instead of the one Playwright installs |
+| Variable           | Default                 | What it does                                                                                |
+| ------------------ | ----------------------- | ------------------------------------------------------------------------------------------- |
+| `E2E_DATABASE_URL` | none (required)         | Database the tests reset; use the values from your `.env`                                   |
+| `E2E_BASE_URL`     | `http://localhost:3000` | Where the frontend is served                                                                |
+| `MAILPIT_URL`      | none (required)         | Mailpit API the tests read the sign-in emails from, such as `http://localhost:8025`         |
+| `E2E_OWNER_EMAIL`  | `owner@example.test`    | The owner's email; must equal the API's `BOULEPLAN_OWNER_EMAIL`                             |
+| `GOOGLE_STUB_PORT` | `9099`                  | Port of the Google sign-in stub the tests start; point the API's `GOOGLE_*` endpoints at it |
+| `PW_CHROMIUM_PATH` | Playwright's own        | Chromium executable to use instead of the one Playwright installs                           |
 
 CI runs the same tests in the `e2e` job, against the production images started with `compose.prod.yaml` plus `compose.ci.yaml`, which adds Mailpit (`MAILPIT_URL=http://localhost:8025`), dummy sign-in settings and a Google stub expected on port 9099 of the host (the API reaches it through `host.docker.internal`).
 
@@ -138,9 +139,9 @@ Every push to `main` and every pull request runs the [`CI`](.github/workflows/ci
 
 1. On [sonarcloud.io](https://sonarcloud.io), import the GitHub organization and the `DaviSFS21/bouleplan` repository.
 2. Check that the organization and project key match [`sonar-project.properties`](sonar-project.properties) (`davisfs21` and `DaviSFS21_bouleplan`).
-3. Under *Administration → Analysis Method*, turn **Automatic Analysis** off (analysis runs in CI).
-4. Create a token under *My Account → Security* and add it to GitHub as an Actions secret named `SONAR_TOKEN`.
-5. Add the same token as a **Dependabot** secret named `SONAR_TOKEN` (*Settings → Secrets and variables → Dependabot*). Dependabot pull requests do not receive Actions secrets, so without it their `sonar` job fails.
+3. Under _Administration → Analysis Method_, turn **Automatic Analysis** off (analysis runs in CI).
+4. Create a token under _My Account → Security_ and add it to GitHub as an Actions secret named `SONAR_TOKEN`.
+5. Add the same token as a **Dependabot** secret named `SONAR_TOKEN` (_Settings → Secrets and variables → Dependabot_). Dependabot pull requests do not receive Actions secrets, so without it their `sonar` job fails.
 
 ### Dependency updates
 

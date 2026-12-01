@@ -120,7 +120,7 @@ describe('API proxy', () => {
     expect(await response.json()).toEqual({ host: 'localhost:8080' });
   });
 
-  it('forwards the session cookie, the origin, the user agent and the forwarded address', async () => {
+  it('forwards X-Forwarded-For as received: the edge proxy in front must overwrite it with the real client address', async () => {
     server.use(
       http.post(`${upstream}/auth/me`, ({ request }) =>
         HttpResponse.json(
@@ -203,6 +203,14 @@ describe('API proxy', () => {
     '/api/Q/dev',
     '/api/q/health-ui',
     '/api/q/health/../dev',
+    '/api/%71/openapi',
+    '/api/%51/openapi',
+    '/api/q%2Fopenapi',
+    '/api/q;x/openapi',
+    '/api/%2571/openapi',
+    '/api/q%5Cdev',
+    '/api/foo/../q/dev',
+    '/api/./q/dev',
   ])('blocks the management path %s without reaching the API', async (path) => {
     let reached = false;
     server.use(
@@ -228,6 +236,20 @@ describe('API proxy', () => {
       expect(response.status).toBe(200);
     },
   );
+
+  it('answers 400 for a path that cannot be read', async () => {
+    const response = await GET(new Request('http://web.test/api/%E0%A4%A'));
+
+    expect(response.status).toBe(400);
+  });
+
+  it('forwards the normalised path, so the API reads what was checked', async () => {
+    server.use(http.get(`${upstream}/initiatives/42`, () => HttpResponse.json({ ok: true })));
+
+    const response = await GET(new Request('http://web.test/api/initiatives//./x/../42'));
+
+    expect(await response.json()).toEqual({ ok: true });
+  });
 
   it('answers 502 when the API is unreachable', async () => {
     server.use(http.get(`${upstream}/initiatives`, () => HttpResponse.error()));
