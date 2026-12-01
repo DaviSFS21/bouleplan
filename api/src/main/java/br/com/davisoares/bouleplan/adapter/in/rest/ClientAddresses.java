@@ -24,13 +24,14 @@ public class ClientAddresses {
 
   private final List<Network> trusted;
 
-  private record Network(byte[] prefix, int bits) {
+  private record Network(InetAddress prefix, int bits) {
 
     boolean contains(byte[] address) {
-      boolean same = address.length == prefix.length;
+      byte[] network = prefix.getAddress();
+      boolean same = address.length == network.length;
       for (int bit = 0; same && bit < bits; bit++) {
         int mask = 0x80 >> (bit % BYTE_BITS);
-        same = (address[bit / BYTE_BITS] & mask) == (prefix[bit / BYTE_BITS] & mask);
+        same = (address[bit / BYTE_BITS] & mask) == (network[bit / BYTE_BITS] & mask);
       }
       return same;
     }
@@ -56,7 +57,11 @@ public class ClientAddresses {
     if (bits < 0 || bits > max) {
       throw new IllegalArgumentException("Prefix length out of range: " + entry);
     }
-    return new Network(prefix, bits);
+    try {
+      return new Network(InetAddress.getByAddress(prefix), bits);
+    } catch (UnknownHostException e) {
+      throw new IllegalArgumentException(entry, e);
+    }
   }
 
   /** The address of the client that made the request. */

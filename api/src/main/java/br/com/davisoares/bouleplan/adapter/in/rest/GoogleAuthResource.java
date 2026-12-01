@@ -4,6 +4,7 @@ import br.com.davisoares.bouleplan.application.port.in.GoogleAuthorization;
 import br.com.davisoares.bouleplan.application.port.in.GoogleSignInUseCase;
 import br.com.davisoares.bouleplan.application.port.in.SignInResult;
 import br.com.davisoares.bouleplan.application.port.in.SignUpNotAllowedException;
+import br.com.davisoares.bouleplan.domain.UrlText;
 import jakarta.ws.rs.CookieParam;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
@@ -33,7 +34,7 @@ public class GoogleAuthResource {
       GoogleSignInUseCase googleSignIn,
       @ConfigProperty(name = "bouleplan.auth.app-base-url") String appBaseUrl) {
     this.googleSignIn = googleSignIn;
-    this.appBaseUrl = appBaseUrl.replaceAll("/+$", "");
+    this.appBaseUrl = UrlText.withoutTrailingSlashes(appBaseUrl);
   }
 
   /** Sends the browser to Google. */

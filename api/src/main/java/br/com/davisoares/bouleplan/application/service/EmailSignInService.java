@@ -11,6 +11,7 @@ import br.com.davisoares.bouleplan.domain.AppUser;
 import br.com.davisoares.bouleplan.domain.AuthFailedException;
 import br.com.davisoares.bouleplan.domain.LoginToken;
 import br.com.davisoares.bouleplan.domain.Secrets;
+import br.com.davisoares.bouleplan.domain.UrlText;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 import java.time.Clock;
@@ -118,7 +119,7 @@ public class EmailSignInService implements EmailSignInUseCase {
   }
 
   private String link(String rawToken) {
-    String base = settings.appBaseUrl().replaceAll("/+$", "");
+    String base = UrlText.withoutTrailingSlashes(settings.appBaseUrl());
     return base + "/entrar/confirmar?token=" + rawToken;
   }
 }

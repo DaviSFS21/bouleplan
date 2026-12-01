@@ -3,6 +3,7 @@ package br.com.davisoares.bouleplan.adapter.out.google;
 import br.com.davisoares.bouleplan.application.port.in.GoogleSignInException;
 import br.com.davisoares.bouleplan.application.port.out.GoogleIdentityProvider;
 import br.com.davisoares.bouleplan.application.port.out.GoogleProfile;
+import br.com.davisoares.bouleplan.domain.UrlText;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -66,7 +67,7 @@ public class GoogleOidcProvider implements GoogleIdentityProvider {
       Clock clock) {
     this.settings = settings;
     this.mapper = mapper;
-    this.appBaseUrl = appBaseUrl.replaceAll("/+$", "");
+    this.appBaseUrl = UrlText.withoutTrailingSlashes(appBaseUrl);
     this.clock = clock;
   }
 
@@ -182,7 +183,7 @@ public class GoogleOidcProvider implements GoogleIdentityProvider {
         .setVerificationKeyResolver(new JwksVerificationKeyResolver(keys(refresh).getJsonWebKeys()))
         .setJwsAlgorithmConstraints(
             new AlgorithmConstraints(ConstraintType.PERMIT, AlgorithmIdentifiers.RSA_USING_SHA256))
-        .setExpectedIssuers(true, issuer, issuer.replaceFirst("^https?://", ""))
+        .setExpectedIssuers(true, issuer, UrlText.withoutScheme(issuer))
         .setExpectedAudience(settings.clientId().orElseThrow())
         .setRequireExpirationTime()
         .setRequireSubject()

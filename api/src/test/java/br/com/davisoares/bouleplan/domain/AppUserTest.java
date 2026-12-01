@@ -112,4 +112,16 @@ class AppUserTest {
     assertThat(user.getCreatedAt()).isNull();
     assertThat(user.getUpdatedAt()).isNull();
   }
+
+  @Test
+  @DisplayName("a 50 000 character email is refused at once")
+  void longEmailIsRefusedFast() {
+    String huge = "a".repeat(50_000) + "@" + "b".repeat(50_000);
+
+    org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+        java.time.Duration.ofSeconds(1),
+        () ->
+            assertThatThrownBy(() -> AppUser.normalizeEmail(huge))
+                .isInstanceOf(InvalidAccountException.class));
+  }
 }
