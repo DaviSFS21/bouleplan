@@ -14,7 +14,9 @@ public final class TestTokens {
   /** Stores a token with a known raw value, as if an email had carried it. */
   public static void insert(String email, String rawToken, String rawCode) {
     QuarkusTransaction.requiringNew()
-        .run(() -> LoginToken.issue(email, rawToken, rawCode, OffsetDateTime.now()).persist());
+        .run(() ->
+            LoginToken.issue(email, rawToken, rawCode, OffsetDateTime.now(java.time.ZoneOffset.UTC))
+                .persist());
   }
 
   /** Whether the account has a pending deletion. */
@@ -61,6 +63,19 @@ public final class TestTokens {
                 .call(() ->
                     Panache.getEntityManager()
                         .createNativeQuery("select count(*) from app_user where email = ?1")
+                        .setParameter(1, email)
+                        .getSingleResult()))
+        .longValue();
+  }
+
+  /** The wrong codes guessed over every token of the email. */
+  public static long attemptsOf(String email) {
+    return ((Number)
+            QuarkusTransaction.requiringNew()
+                .call(() ->
+                    Panache.getEntityManager()
+                        .createNativeQuery(
+                            "select coalesce(sum(attempts), 0) from login_token where email = ?1")
                         .setParameter(1, email)
                         .getSingleResult()))
         .longValue();

@@ -21,6 +21,8 @@ public class ClientAddresses {
 
   private static final String FORWARDED_FOR = "X-Forwarded-For";
   private static final int BYTE_BITS = 8;
+  private static final int IPV4_OCTETS = 4;
+  private static final int MAX_OCTET = 255;
 
   private final List<Network> trusted;
 
@@ -74,30 +76,70 @@ public class ClientAddresses {
   String resolve(String peer, String forwardedFor) {
     String client = peer;
     if (forwardedFor != null && isTrusted(peer)) {
-      List<String> hops = Arrays.stream(forwardedFor.split(",")).map(String::strip).toList();
-      boolean valid = hops.stream().allMatch(hop -> literal(hop).isPresent());
-      client =
-          valid
-              ? hops.reversed().stream().filter(hop -> !isTrusted(hop)).findFirst().orElse(peer)
-              : peer;
+      List<String> hops = Arrays.stream(forwardedFor.split(",", -1)).map(String::strip).toList();
+      client = hops.get(0);
+      // From the right, the first hop that is not a proxy is the client; what lies left of it is
+      // whatever the client sent and is never read. A junk hop there cannot be trusted either.
+      for (int i = hops.size() - 1; i >= 0; i--) {
+        String hop = hops.get(i);
+        Optional<byte[]> bytes = literal(hop);
+        if (bytes.isEmpty()) {
+          client = peer;
+          break;
+        }
+        if (!isTrusted(bytes.get())) {
+          client = hop;
+          break;
+        }
+      }
     }
     return client;
   }
 
   private boolean isTrusted(String address) {
-    return literal(address)
-        .map(bytes -> trusted.stream().anyMatch(network -> network.contains(bytes)))
-        .orElse(false);
+    return literal(address).map(this::isTrusted).orElse(false);
   }
 
-  /** The bytes of an IP literal; never resolves a host name. */
+  private boolean isTrusted(byte[] address) {
+    return trusted.stream().anyMatch(network -> network.contains(address));
+  }
+
+  /** The bytes of a literal IPv4 (four decimal octets) or IPv6 address; never asks DNS. */
   private static Optional<byte[]> literal(String text) {
+    return text.indexOf(':') >= 0 ? ipv6(text) : ipv4(text);
+  }
+
+  private static Optional<byte[]> ipv4(String text) {
+    String[] octets = text.split("\\.", -1);
+    Optional<byte[]> bytes = Optional.empty();
+    if (octets.length == IPV4_OCTETS) {
+      byte[] parsed = new byte[IPV4_OCTETS];
+      boolean valid = true;
+      for (int i = 0; valid && i < IPV4_OCTETS; i++) {
+        valid = isOctet(octets[i]);
+        if (valid) {
+          parsed[i] = (byte) Integer.parseInt(octets[i]);
+        }
+      }
+      bytes = valid ? Optional.of(parsed) : Optional.empty();
+    }
+    return bytes;
+  }
+
+  private static boolean isOctet(String text) {
+    return !text.isEmpty()
+        && text.length() <= 3
+        && text.chars().allMatch(c -> c >= '0' && c <= '9')
+        && Integer.parseInt(text) <= MAX_OCTET;
+  }
+
+  private static Optional<byte[]> ipv6(String text) {
     boolean plausible =
-        !text.isEmpty()
-            && text.chars().allMatch(c -> c == '.' || c == ':' || Character.digit(c, 16) >= 0);
+        text.chars().allMatch(c -> c == '.' || c == ':' || Character.digit(c, 16) >= 0);
     Optional<byte[]> bytes = Optional.empty();
     if (plausible) {
       try {
+        // A text with a colon is parsed as an address and never looked up.
         bytes = Optional.of(InetAddress.getByName(text).getAddress());
       } catch (UnknownHostException e) {
         bytes = Optional.empty();

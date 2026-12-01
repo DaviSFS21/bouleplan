@@ -87,10 +87,11 @@ public class EmailSignInService implements EmailSignInUseCase {
   @Transactional(dontRollbackOn = AuthFailedException.class)
   public SignInResult verifyToken(String token, String clientAddress) {
     requireVerifyQuota(clientAddress);
+    byte[] hash = Secrets.sha256(token);
+    // The lock order is the email, then the token, then the user, on every path.
+    emailLock.lock(tokens.findEmailByTokenHash(hash).orElseThrow(AuthFailedException::invalid));
     LoginToken stored =
-        tokens
-            .findByTokenHashForUpdate(Secrets.sha256(token))
-            .orElseThrow(AuthFailedException::invalid);
+        tokens.findByTokenHashForUpdate(hash).orElseThrow(AuthFailedException::invalid);
     stored.useByLink(OffsetDateTime.now(clock));
     return accounts.withEmail(stored.getEmail());
   }
@@ -100,6 +101,7 @@ public class EmailSignInService implements EmailSignInUseCase {
   public SignInResult verifyCode(String email, String code, String clientAddress) {
     requireVerifyQuota(clientAddress);
     String normalized = AppUser.normalizeEmail(email);
+    emailLock.lock(normalized);
     OffsetDateTime now = OffsetDateTime.now(clock);
     // Past this many wrong codes the codes of any token are refused; the 256-bit links still work.
     if (tokens.sumAttemptsSince(normalized, now.minus(CODE_BUDGET_WINDOW)) >= CODE_BUDGET) {

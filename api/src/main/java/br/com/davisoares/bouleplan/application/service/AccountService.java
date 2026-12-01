@@ -47,6 +47,8 @@ public class AccountService
   @Override
   @Transactional
   public AppUser rename(String name) {
+    // Locked before loading, so a concurrent deletion request is not written over.
+    userLock.lock(currentUser.id());
     AppUser user = current();
     user.rename(name);
     return user;

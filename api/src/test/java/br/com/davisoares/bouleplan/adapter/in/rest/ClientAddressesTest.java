@@ -37,9 +37,9 @@ class ClientAddressesTest {
   }
 
   @Test
-  @DisplayName("a header made only of proxies, or with junk, falls back to the peer")
+  @DisplayName("a header made only of proxies gives its first hop; a junk rightmost hop, the peer")
   void fallsBack() {
-    assertThat(addresses.resolve("127.0.0.1", "10.0.0.1, 10.0.0.2")).isEqualTo("127.0.0.1");
+    assertThat(addresses.resolve("127.0.0.1", "10.0.0.1, 10.0.0.2")).isEqualTo("10.0.0.1");
     assertThat(addresses.resolve("127.0.0.1", "not-an-ip")).isEqualTo("127.0.0.1");
     assertThat(addresses.resolve("127.0.0.1", "198.51.100.7, evil.example")).isEqualTo("127.0.0.1");
     assertThat(addresses.resolve("127.0.0.1", "")).isEqualTo("127.0.0.1");
@@ -74,6 +74,49 @@ class ClientAddressesTest {
   void acceptsEdgeLengths() {
     ClientAddresses all = new ClientAddresses(List.of("0.0.0.0/0", "::1/128"));
 
-    assertThat(all.resolve("203.0.113.9", "1.2.3.4")).isEqualTo("203.0.113.9");
+    assertThat(all.resolve("203.0.113.9", "1.2.3.4")).isEqualTo("1.2.3.4");
+  }
+
+  @Test
+  @DisplayName("a single trusted hop is the client; junk left of a valid hop is never read")
+  void leftmostAndJunk() {
+    assertThat(addresses.resolve("127.0.0.1", "10.1.2.3")).isEqualTo("10.1.2.3");
+    assertThat(addresses.resolve("127.0.0.1", "evil.example, 198.51.100.7"))
+        .isEqualTo("198.51.100.7");
+    assertThat(addresses.resolve("127.0.0.1", "junk,, 198.51.100.7, 10.0.0.2"))
+        .isEqualTo("198.51.100.7");
+    assertThat(addresses.resolve("127.0.0.1", "198.51.100.7,")).isEqualTo("127.0.0.1");
+  }
+
+  @Test
+  @DisplayName(
+      "only literal addresses count: host names made of hex letters and short forms do not")
+  void onlyLiterals() {
+    for (String junk :
+        new String[] {
+          "abc.de",
+          "face.cafe",
+          "1",
+          "1.2.3",
+          "1.2.3.4.5",
+          "256.1.1.1",
+          "01234.1.1.1",
+          "1.2.3.-4",
+          "+1.2.3.4",
+          "1.2.3.4 5"
+        }) {
+      assertThat(addresses.resolve("127.0.0.1", junk)).as(junk).isEqualTo("127.0.0.1");
+    }
+    assertThat(addresses.resolve("127.0.0.1", "0.0.0.1, 255.255.255.255"))
+        .isEqualTo("255.255.255.255");
+    assertThat(addresses.resolve("127.0.0.1", "::ffff:198.51.100.7"))
+        .isEqualTo("::ffff:198.51.100.7");
+    assertThat(addresses.resolve("127.0.0.1", "fe80::zz")).isEqualTo("127.0.0.1");
+  }
+
+  @Test
+  @DisplayName("a peer that is not a literal address is never trusted")
+  void junkPeer() {
+    assertThat(addresses.resolve("face.cafe", "198.51.100.7")).isEqualTo("face.cafe");
   }
 }

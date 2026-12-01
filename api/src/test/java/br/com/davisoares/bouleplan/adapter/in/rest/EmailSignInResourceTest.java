@@ -418,4 +418,44 @@ class EmailSignInResourceTest {
       }
     }
   }
+
+  @Test
+  @DisplayName("wrong codes, a link and a resend at once: no deadlock, and the budget holds")
+  void budgetAndLinkRaceWithoutDeadlock() throws Exception {
+    String email = TestUsers.create("Known", AuthApi.freshEmail()).email();
+    AuthApi.start(email, AuthApi.freshAddress());
+    AuthApi.Sent first = AuthApi.awaitMail(mailbox, email, 1);
+    String wrong = "000000".equals(first.code()) ? "111111" : "000000";
+    for (int i = 0; i < 5; i++) {
+      AuthApi.verifyCode(email, wrong, AuthApi.freshAddress()).then().statusCode(400);
+    }
+    AuthApi.start(email, AuthApi.freshAddress());
+    ExecutorService pool = Executors.newFixedThreadPool(24);
+    CountDownLatch go = new CountDownLatch(1);
+    try {
+      List<Future<Integer>> answers = new ArrayList<>();
+      for (int i = 0; i < 20; i++) {
+        String address = AuthApi.freshAddress();
+        answers.add(
+            pool.submit(() -> {
+              go.await();
+              return AuthApi.verifyCode(email, wrong, address).statusCode();
+            }));
+      }
+      String linkAddress = AuthApi.freshAddress();
+      answers.add(
+          pool.submit(() -> {
+            go.await();
+            return AuthApi.verifyToken(first.token(), linkAddress).statusCode();
+          }));
+      go.countDown();
+      for (Future<Integer> answer : answers) {
+        assertThat(answer.get()).isIn(200, 400);
+      }
+    } finally {
+      pool.shutdownNow();
+    }
+
+    assertThat(TestTokens.attemptsOf(email)).isLessThanOrEqualTo(10);
+  }
 }

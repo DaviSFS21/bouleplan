@@ -27,6 +27,15 @@ public class PanacheLoginTokenRepository
   }
 
   @Override
+  public Optional<String> findEmailByTokenHash(byte[] tokenHash) {
+    return getEntityManager()
+        .createQuery("select t.email from LoginToken t where t.tokenHash = ?1", String.class)
+        .setParameter(1, tokenHash)
+        .getResultStream()
+        .findFirst();
+  }
+
+  @Override
   public Optional<LoginToken> findLatestByEmailForUpdate(String email) {
     return find("email = ?1 order by createdAt desc, id", email)
         .withLock(LockModeType.PESSIMISTIC_WRITE)

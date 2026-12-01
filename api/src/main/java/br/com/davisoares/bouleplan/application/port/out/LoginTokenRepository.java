@@ -13,6 +13,9 @@ public interface LoginTokenRepository {
   /** The token with this hash, locked until the transaction ends. */
   Optional<LoginToken> findByTokenHashForUpdate(byte[] tokenHash);
 
+  /** The email a token was issued to, read without locking it. */
+  Optional<String> findEmailByTokenHash(byte[] tokenHash);
+
   /** The newest token of the email, locked until the transaction ends. */
   Optional<LoginToken> findLatestByEmailForUpdate(String email);
 

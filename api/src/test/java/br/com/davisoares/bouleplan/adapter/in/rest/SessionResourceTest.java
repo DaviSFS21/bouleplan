@@ -15,14 +15,20 @@ import io.restassured.http.ContentType;
 import io.restassured.response.Response;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 @SuppressWarnings({
   "PMD.TooManyMethods",
   "PMD.AvoidDuplicateLiterals",
-  "PMD.TooManyStaticImports"
-}) // one test per session and account rule
+  "PMD.TooManyStaticImports",
+  "PMD.DoNotUseThreads",
+  "PMD.AvoidInstantiatingObjectsInLoops"
+}) // one test per rule; the race test starts threads
 @QuarkusTest
 @Anonymous
 class SessionResourceTest {
@@ -211,5 +217,34 @@ class SessionResourceTest {
         .statusCode(200);
     given().cookie(TestUsers.SESSION_COOKIE, user.token()).get(ME_PATH).then().statusCode(200);
     given().cookie(TestUsers.SESSION_COOKIE, user.token()).delete(ACCOUNT).then().statusCode(403);
+  }
+
+  @Test
+  @DisplayName("a rename racing a deletion never writes the deletion away")
+  void renameCannotUndoDeletion() throws Exception {
+    for (int round = 0; round < 5; round++) {
+      TestUser user = user();
+      ExecutorService pool = Executors.newFixedThreadPool(2);
+      CountDownLatch go = new CountDownLatch(1);
+      try {
+        Future<Integer> rename =
+            pool.submit(() -> {
+              go.await();
+              return patch(user, "{\"name\": \"Renamed\"}").statusCode();
+            });
+        Future<Integer> delete =
+            pool.submit(() -> {
+              go.await();
+              return given().spec(user.spec()).delete(ACCOUNT).statusCode();
+            });
+        go.countDown();
+
+        assertThat(rename.get()).isIn(200, 401);
+        assertThat(delete.get()).isEqualTo(204);
+      } finally {
+        pool.shutdownNow();
+      }
+      assertThat(TestTokens.deletionRequested(user.id())).isTrue();
+    }
   }
 }
