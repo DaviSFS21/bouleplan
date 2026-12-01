@@ -24,8 +24,8 @@ export function ConfirmScreen() {
       const { user, isNew } = await verify.mutateAsync({ token: token ?? '' });
       if (isNew) setNewUser(user);
       else goTo('/');
-    } catch (failure) {
-      setError(signInMessage(failure));
+    } catch (error_) {
+      setError(signInMessage(error_));
     }
   }
 

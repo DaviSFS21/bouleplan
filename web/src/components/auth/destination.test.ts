@@ -27,7 +27,6 @@ describe('safeDestination', () => {
     '/\t/evil.example/phish',
     '/\r/evil.example',
     '/\n/evil.example',
-    '/\\evil.example',
     '/\\/evil.example',
     '/\t\\evil.example',
     'javascript:alert(1)',

@@ -38,8 +38,8 @@ export function EmailForm({ initialEmail, notice, onSent }: Readonly<EmailFormPr
     try {
       await start.mutateAsync(trimmed);
       onSent(trimmed);
-    } catch (failure) {
-      setError(startEmailMessage(failure));
+    } catch (error_) {
+      setError(startEmailMessage(error_));
       field.current?.focus();
     }
   }
@@ -59,9 +59,7 @@ export function EmailForm({ initialEmail, notice, onSent }: Readonly<EmailFormPr
         </p>
       ) : null}
       {notice === 'account-deleted' ? (
-        <p role="status" className={styles.notice}>
-          {ACCOUNT_DELETED_NOTICE}
-        </p>
+        <output className={styles.notice}>{ACCOUNT_DELETED_NOTICE}</output>
       ) : null}
       <form className={styles.form} onSubmit={(event) => void submit(event)} noValidate>
         <TextField

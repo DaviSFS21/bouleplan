@@ -61,6 +61,91 @@ interface ActionMenuProps {
   trigger?: { className: string; children: ReactNode };
 }
 
+function entryKey(entry: ActionMenuEntry, index: number): string {
+  if ('separator' in entry) return `separator-${String(index)}`;
+  if ('heading' in entry) return `heading-${entry.heading}`;
+  if ('group' in entry) return `group-${entry.group}`;
+  return entry.label;
+}
+
+function MenuHeading({ heading, detail }: Readonly<ActionMenuHeading>) {
+  return (
+    <div role="group" aria-label={heading} className={styles.heading}>
+      <span className={styles.headingTitle}>{heading}</span>
+      {detail ? <span className={styles.headingDetail}>{detail}</span> : null}
+    </div>
+  );
+}
+
+function MenuGroup({
+  group,
+  onSelect,
+}: Readonly<{ group: ActionMenuGroup; onSelect: (item: ActionMenuRadio) => void }>) {
+  const chips = group.items.some((radio) => radio.chipClassName);
+  return (
+    <div role="group" aria-label={group.group}>
+      <div className={styles.section} aria-hidden="true">
+        {group.group}
+      </div>
+      <div className={chips ? styles.chips : undefined}>
+        {group.items.map((radio) => (
+          <button
+            key={radio.label}
+            type="button"
+            role="menuitemradio"
+            aria-checked={radio.checked}
+            tabIndex={-1}
+            className={
+              radio.chipClassName
+                ? [radio.chipClassName, styles.chip].join(' ')
+                : [styles.item, styles.radio].join(' ')
+            }
+            onClick={() => {
+              onSelect(radio);
+            }}
+          >
+            {radio.chipClassName ? null : (
+              <span className={styles.check}>
+                {radio.checked ? <Icon icon={Check} size={14} aria-hidden="true" /> : null}
+              </span>
+            )}
+            {radio.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function MenuEntry({
+  entry,
+  onSelect,
+}: Readonly<{ entry: ActionMenuEntry; onSelect: (item: { onSelect: () => void }) => void }>) {
+  if ('separator' in entry) return <div role="separator" className={styles.separator} />;
+  if ('heading' in entry) return <MenuHeading {...entry} />;
+  if ('group' in entry) return <MenuGroup group={entry} onSelect={onSelect} />;
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      tabIndex={-1}
+      disabled={entry.disabled}
+      className={styles.item}
+      aria-keyshortcuts={entry.shortcut}
+      onClick={() => {
+        onSelect(entry);
+      }}
+    >
+      {entry.label}
+      {entry.shortcut ? (
+        <span className={styles.shortcut} aria-hidden="true">
+          {entry.shortcut}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
 export function ActionMenu({ label, items, trigger: custom }: Readonly<ActionMenuProps>) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -223,86 +308,15 @@ export function ActionMenu({ label, items, trigger: custom }: Readonly<ActionMen
               >
                 <InertOnExit targets={leaving} />
                 {sheet ? <SheetHandle handlers={drag.handlers} /> : null}
-                {items.map((entry, index) =>
-                  'separator' in entry ? (
-                    <div
-                      key={`separator-${String(index)}`}
-                      role="separator"
-                      className={styles.separator}
-                    />
-                  ) : 'heading' in entry ? (
-                    <div
-                      key={`heading-${entry.heading}`}
-                      role="presentation"
-                      className={styles.heading}
-                    >
-                      <span className={styles.headingTitle}>{entry.heading}</span>
-                      {entry.detail ? (
-                        <span className={styles.headingDetail}>{entry.detail}</span>
-                      ) : null}
-                    </div>
-                  ) : 'group' in entry ? (
-                    <div key={`group-${entry.group}`} role="group" aria-label={entry.group}>
-                      <div className={styles.section} aria-hidden="true">
-                        {entry.group}
-                      </div>
-                      <div
-                        className={
-                          entry.items.some((radio) => radio.chipClassName)
-                            ? styles.chips
-                            : undefined
-                        }
-                      >
-                        {entry.items.map((radio) => (
-                          <button
-                            key={radio.label}
-                            type="button"
-                            role="menuitemradio"
-                            aria-checked={radio.checked}
-                            tabIndex={-1}
-                            className={
-                              radio.chipClassName
-                                ? [radio.chipClassName, styles.chip].join(' ')
-                                : [styles.item, styles.radio].join(' ')
-                            }
-                            onClick={() => {
-                              select(radio);
-                            }}
-                          >
-                            {radio.chipClassName ? null : (
-                              <span className={styles.check}>
-                                {radio.checked ? (
-                                  <Icon icon={Check} size={14} aria-hidden="true" />
-                                ) : null}
-                              </span>
-                            )}
-                            {radio.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      key={entry.label}
-                      type="button"
-                      role="menuitem"
-                      tabIndex={-1}
-                      disabled={entry.disabled}
-                      className={styles.item}
-                      aria-keyshortcuts={entry.shortcut}
-                      onClick={() => {
-                        select(entry);
-                      }}
-                    >
-                      {entry.label}
-                      {entry.shortcut ? (
-                        <span className={styles.shortcut} aria-hidden="true">
-                          {entry.shortcut}
-                        </span>
-                      ) : null}
-                    </button>
-                  ),
-                )}
+                {items.map((entry, index) => (
+                  <MenuEntry
+                    key={entryKey(entry, index)}
+                    entry={entry}
+                    onSelect={(chosen) => {
+                      select(chosen);
+                    }}
+                  />
+                ))}
               </motion.div>
             </Fragment>
           ) : null}

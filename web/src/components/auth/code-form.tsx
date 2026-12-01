@@ -50,8 +50,8 @@ export function CodeForm({ email, onSignedIn, onChangeEmail }: Readonly<CodeForm
     }
     try {
       onSignedIn(await verify.mutateAsync({ email, code }));
-    } catch (failure) {
-      setError(signInMessage(failure));
+    } catch (error_) {
+      setError(signInMessage(error_));
       field.current?.focus();
     }
   }
@@ -62,8 +62,8 @@ export function CodeForm({ email, onSignedIn, onChangeEmail }: Readonly<CodeForm
       setCanResend(false);
       setResends((count) => count + 1);
       toast.show({ message: RESENT_LINK_MESSAGE });
-    } catch (failure) {
-      toast.show({ message: startEmailMessage(failure) });
+    } catch (error_) {
+      toast.show({ message: startEmailMessage(error_) });
     }
   }
 

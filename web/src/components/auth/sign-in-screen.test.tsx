@@ -107,7 +107,7 @@ describe('sign-in page', () => {
     renderWithQuery(<SignInScreen />);
 
     const notice = screen.getByText(/Sua conta foi excluída/);
-    expect(notice).toHaveAttribute('role', 'status');
+    expect(notice.tagName).toBe('OUTPUT');
     expect(notice).toHaveTextContent('30 dias');
   });
 

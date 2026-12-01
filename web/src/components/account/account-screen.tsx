@@ -32,9 +32,9 @@ export function AccountScreen() {
     if (!me.isError) {
       return (
         <main className={styles.status}>
-          <div role="status" aria-label="Carregando a conta">
+          <output aria-label="Carregando a conta">
             <Loading />
-          </div>
+          </output>
         </main>
       );
     }
@@ -60,8 +60,8 @@ export function AccountScreen() {
     setNameError(null);
     try {
       await rename.mutateAsync(name);
-    } catch (failure) {
-      setNameError(accountNameMessage(failure));
+    } catch (error_) {
+      setNameError(accountNameMessage(error_));
     }
   }
 

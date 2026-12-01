@@ -1,5 +1,5 @@
 // A fixed base: only whether the target stays on it matters, so this runs on the server too.
-const BASE = 'http://app.invalid';
+const BASE = 'https://bouleplan.invalid';
 
 // Only a path of this app. The URL parser is the judge, because it strips tabs and line breaks
 // and reads `\` as `/`, so "/\t/evil.example" is a link to another site.

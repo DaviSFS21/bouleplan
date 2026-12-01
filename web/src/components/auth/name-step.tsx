@@ -36,8 +36,8 @@ export function NameStep({ user, onDone }: Readonly<NameStepProps>) {
     try {
       await rename.mutateAsync(trimmed);
       onDone();
-    } catch (failure) {
-      setError(accountNameMessage(failure));
+    } catch (error_) {
+      setError(accountNameMessage(error_));
       setPending(false);
       field.current?.focus();
     }
