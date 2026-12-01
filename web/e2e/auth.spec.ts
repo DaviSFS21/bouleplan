@@ -276,7 +276,9 @@ test.describe('Google sign-in through the stub', () => {
   test.beforeEach(async ({ page }) => {
     const config = await page.request.get('/api/auth/config');
     const { googleEnabled } = (await config.json()) as { googleEnabled: boolean };
-    test.skip(!googleEnabled, 'The API has no Google client configured.');
+    // CI configures Google, so a missing client there is a slip, not a reason to skip.
+    if (process.env.CI) expect(googleEnabled).toBe(true);
+    else test.skip(!googleEnabled, 'The API has no Google client configured.');
   });
 
   test('an invited email gets an account named by Google and lands on the board', async ({
