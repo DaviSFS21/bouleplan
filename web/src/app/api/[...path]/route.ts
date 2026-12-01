@@ -1,3 +1,5 @@
+import { isManagementPath, normalizeApiPath, upstreamPath } from './upstream-path';
+
 // Reads API_URL per request: next.config rewrites would freeze it into the build.
 export const dynamic = 'force-dynamic';
 
@@ -41,7 +43,11 @@ function forwardable(source: Headers, extraDrops: string[]): Headers {
 async function proxy(request: Request): Promise<Response> {
   const origin = apiOrigin();
   const incoming = new URL(request.url);
-  const target = `${origin}${incoming.pathname.slice(prefix.length)}${incoming.search}`;
+  const rawPath = incoming.pathname.slice(prefix.length);
+  const segments = normalizeApiPath(rawPath);
+  if (segments === null) return new Response(null, { status: 400 });
+  if (isManagementPath(segments)) return new Response(null, { status: 404 });
+  const target = `${origin}${upstreamPath(segments, rawPath.endsWith('/'))}${incoming.search}`;
   const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
 
   let upstream: Response;
@@ -60,7 +66,9 @@ async function proxy(request: Request): Promise<Response> {
 
   const headers = forwardable(upstream.headers, responseOnly);
   const location = headers.get('location');
-  if (location) headers.set('location', withPrefix(location, origin));
+  // A redirect is a navigation target (sign-in), not a resource of the API.
+  const redirected = upstream.status >= 300 && upstream.status < 400;
+  if (location && !redirected) headers.set('location', withPrefix(location, origin));
 
   return new Response(upstream.body, { status: upstream.status, headers });
 }

@@ -3,13 +3,13 @@ package br.com.davisoares.bouleplan.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import br.com.davisoares.bouleplan.TestData;
+import br.com.davisoares.bouleplan.TestUsers;
 import br.com.davisoares.bouleplan.application.port.in.AddTaskBlockerUseCase;
 import br.com.davisoares.bouleplan.application.port.in.CreateEpicUseCase;
 import br.com.davisoares.bouleplan.application.port.in.CreateInitiativeUseCase;
 import br.com.davisoares.bouleplan.application.port.in.CreateTaskUseCase;
 import br.com.davisoares.bouleplan.application.port.in.RemoveTaskBlockerUseCase;
 import br.com.davisoares.bouleplan.application.port.in.UpdateTaskUseCase;
-import br.com.davisoares.bouleplan.application.port.out.CurrentUser;
 import br.com.davisoares.bouleplan.domain.Epic;
 import br.com.davisoares.bouleplan.domain.Initiative;
 import br.com.davisoares.bouleplan.domain.Task;
@@ -34,7 +34,6 @@ class TaskBlockerLockTest {
   @Inject UpdateTaskUseCase updateTask;
   @Inject AddTaskBlockerUseCase addBlocker;
   @Inject RemoveTaskBlockerUseCase removeBlocker;
-  @Inject CurrentUser currentUser;
   @Inject EntityManager entityManager;
 
   private UUID initiativeId;
@@ -66,7 +65,7 @@ class TaskBlockerLockTest {
   private void holdUser() {
     entityManager
         .createNativeQuery("select id from app_user where id = ?1 for update")
-        .setParameter(1, currentUser.id())
+        .setParameter(1, TestUsers.OWNER_ID)
         .getResultList();
   }
 

@@ -138,7 +138,9 @@ class InitiativeIntegrationTest {
     UUID otherUser = UUID.randomUUID();
     UUID foreignId = UUID.randomUUID();
     entityManager
-        .createNativeQuery("insert into app_user (id, name) values (?1, 'Other')")
+        .createNativeQuery(
+            "insert into app_user (id, name, email)"
+                + " values (?1, 'Other', cast(?1 as text) || '@other.example.test')")
         .setParameter(1, otherUser)
         .executeUpdate();
     entityManager

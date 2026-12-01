@@ -233,3 +233,59 @@ export function introspectionMessage(error: unknown, action: IntrospectionAction
 export const LOAD_INTROSPECTION_FAILED_MESSAGE = 'Não foi possível carregar o Introspecto.';
 export const CLOSE_UNSAVED_MESSAGE =
   'Não foi possível salvar as respostas, então a folha não foi fechada.';
+
+export const SEND_LINK_FAILED_MESSAGE = 'Não foi possível enviar o link. Tente de novo.';
+export const BLANK_EMAIL_MESSAGE = 'Informe seu e-mail.';
+export const INVALID_EMAIL_MESSAGE = 'Confira o e-mail: ele parece incompleto.';
+export const SIGN_IN_FAILED_MESSAGE = 'Não foi possível entrar. Tente de novo.';
+
+const SIGN_IN_MESSAGES: Readonly<Record<string, string>> = {
+  'auth.code.invalid': 'Esse código ou link não é válido. Confira e tente de novo.',
+  'auth.code.expired': 'Esse código ou link expirou. Peça um novo.',
+  'auth.rate-limited': 'Muitas tentativas. Espere alguns minutos e tente de novo.',
+  'http.429': 'Muitas tentativas. Espere alguns minutos e tente de novo.',
+  'auth.origin': 'Não foi possível confirmar a origem do pedido. Recarregue a página.',
+};
+
+export function startEmailMessage(error: unknown): string {
+  if (!(error instanceof ApiError)) return SEND_LINK_FAILED_MESSAGE;
+  if (error.code === 'auth.email.invalid') return INVALID_EMAIL_MESSAGE;
+  return SIGN_IN_MESSAGES[error.code] ?? SEND_LINK_FAILED_MESSAGE;
+}
+
+export function signInMessage(error: unknown): string {
+  return error instanceof ApiError
+    ? (SIGN_IN_MESSAGES[error.code] ?? SIGN_IN_FAILED_MESSAGE)
+    : SIGN_IN_FAILED_MESSAGE;
+}
+
+export const INVITE_ONLY_MESSAGE =
+  'Esse e-mail não tem convite. Estamos em beta fechado: entre com o e-mail do convite.';
+export const GOOGLE_FAILED_MESSAGE = 'Não foi possível entrar com o Google. Tente de novo.';
+export const ACCOUNT_DELETED_NOTICE =
+  'Sua conta foi excluída. Se mudar de ideia, entre de novo em até 30 dias para cancelar a exclusão.';
+
+export const BLANK_ACCOUNT_NAME_MESSAGE = 'Informe como podemos te chamar.';
+
+const ACCOUNT_NAME_MESSAGES: Readonly<Record<string, string>> = {
+  'account.name.blank': BLANK_ACCOUNT_NAME_MESSAGE,
+  'account.name.too-long': 'Use no máximo 120 caracteres.',
+  'account.name.invalid-characters': 'O nome tem caracteres inválidos.',
+};
+
+export const SAVE_ACCOUNT_NAME_FAILED_MESSAGE = 'Não foi possível salvar o nome. Tente de novo.';
+
+export function accountNameMessage(error: unknown): string {
+  return error instanceof ApiError
+    ? (ACCOUNT_NAME_MESSAGES[error.code] ?? SAVE_ACCOUNT_NAME_FAILED_MESSAGE)
+    : SAVE_ACCOUNT_NAME_FAILED_MESSAGE;
+}
+
+export const SIGN_OUT_FAILED_MESSAGE = 'Não foi possível sair. Tente de novo.';
+export const SIGN_OUT_EVERYWHERE_FAILED_MESSAGE =
+  'Não foi possível sair dos outros aparelhos. Tente de novo.';
+export const DELETE_ACCOUNT_FAILED_MESSAGE = 'Não foi possível excluir a conta. Tente de novo.';
+export const LOAD_ACCOUNT_FAILED_MESSAGE = 'Não foi possível carregar sua conta.';
+
+export const CODE_INCOMPLETE_MESSAGE = 'Digite os 6 números do código.';
+export const RESENT_LINK_MESSAGE = 'Enviamos um novo link.';

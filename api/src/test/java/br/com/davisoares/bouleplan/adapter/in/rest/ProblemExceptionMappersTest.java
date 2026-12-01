@@ -48,4 +48,27 @@ class ProblemExceptionMappersTest {
     assertThat(response.getEntity().type()).isEqualTo("/problems/http-error");
     assertThat(response.getEntity().code()).isEqualTo("http.404");
   }
+
+  @Test
+  @DisplayName("a missing session becomes 401 auth.required")
+  void authenticationRequired() {
+    RestResponse<Problem> response =
+        mappers.authenticationRequired(
+            new br.com.davisoares.bouleplan.application.port.in.AuthenticationRequiredException());
+
+    assertThat(response.getStatus()).isEqualTo(401);
+    assertThat(response.getEntity().code()).isEqualTo("auth.required");
+    assertThat(response.getEntity().type()).isEqualTo("/problems/auth");
+  }
+
+  @Test
+  @DisplayName("too many attempts become 429 auth.rate-limited")
+  void rateLimited() {
+    RestResponse<Problem> response =
+        mappers.rateLimited(
+            new br.com.davisoares.bouleplan.application.port.in.RateLimitedException());
+
+    assertThat(response.getStatus()).isEqualTo(429);
+    assertThat(response.getEntity().code()).isEqualTo("auth.rate-limited");
+  }
 }

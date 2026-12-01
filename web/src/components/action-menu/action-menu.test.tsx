@@ -288,6 +288,31 @@ describe('ActionMenu groups', () => {
   });
 });
 
+describe('ActionMenu heading', () => {
+  it('shows who the menu is for, outside the arrow-key order', async () => {
+    const user = userEvent.setup();
+    render(
+      <ActionMenu
+        label="Conta"
+        items={[
+          { heading: 'Ana', detail: 'ana@example.test' },
+          { heading: 'Sem detalhe' },
+          { label: 'Sair', onSelect: vi.fn() },
+        ]}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Conta' }));
+
+    const menu = screen.getByRole('menu');
+    expect(menu).toHaveTextContent('Ana');
+    expect(menu).toHaveTextContent('ana@example.test');
+    expect(menu).toHaveTextContent('Sem detalhe');
+    expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+    expect(screen.getByRole('menuitem', { name: 'Sair' })).toHaveFocus();
+  });
+});
+
 describe('ActionMenu in a portal', () => {
   function boxes(triggerTop: number) {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (

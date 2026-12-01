@@ -25,7 +25,9 @@
 }
 
 .account {
+  display: flex;
   flex: 1;
+  justify-content: flex-end;
   min-width: var(--space-10);
 }
 
@@ -71,6 +73,7 @@ html[data-theme='grafite'] .dark {
 }
 
 .section {
+  flex: 1;
   margin: 0;
   color: var(--tinta);
   font: var(--type-titulo-tarefa);

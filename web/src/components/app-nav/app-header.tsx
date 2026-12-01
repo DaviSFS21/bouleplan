@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { AccountMenu } from '@/components/account/account-menu';
 import { AppNav, sectionOf } from './app-nav';
 import styles from './app-header.module.css';
 
@@ -28,7 +29,9 @@ export function AppHeader() {
         />
       </Link>
       <AppNav placement="top" />
-      <div className={styles.account} data-slot="account" />
+      <div className={styles.account}>
+        <AccountMenu />
+      </div>
     </header>
   );
 }
@@ -54,6 +57,7 @@ export function PhoneTopBar() {
         className={styles.dark}
       />
       <p className={styles.section}>{section.label}</p>
+      <AccountMenu />
     </header>
   );
 }

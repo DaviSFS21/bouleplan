@@ -70,7 +70,8 @@ class InitiativeTest {
 
     initiative.archive();
 
-    assertThat(initiative.getArchivedAt()).isBeforeOrEqualTo(OffsetDateTime.now());
+    assertThat(initiative.getArchivedAt())
+        .isBeforeOrEqualTo(OffsetDateTime.now(java.time.ZoneOffset.UTC));
     assertThat(initiative.isActive()).isFalse();
   }
 }

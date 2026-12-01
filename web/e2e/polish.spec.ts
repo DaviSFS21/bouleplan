@@ -28,7 +28,7 @@ function card(page: Page, title: string): Locator {
 test.describe('the header on a desktop', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('shows the lockup, the sections and an empty account area, and stays on top', async ({
+  test('shows the lockup, the sections and the account menu, and stays on top', async ({
     page,
   }) => {
     await seedBoard(page);
@@ -45,7 +45,7 @@ test.describe('the header on a desktop', () => {
       'aria-current',
       'page',
     );
-    await expect(header.locator('[data-slot="account"]')).toBeEmpty();
+    await expect(header.getByRole('button', { name: 'Menu da conta' })).toBeVisible();
     expect((await box(header)).height).toBeLessThanOrEqual(48);
     expect(await header.evaluate((element) => getComputedStyle(element).position)).toBe('sticky');
     const lockup = await box(header.locator('img:visible'));
@@ -85,7 +85,8 @@ test.describe('on a phone', () => {
     await page.goto('/semana');
 
     const bar = page.getByRole('banner');
-    await expect(bar).toHaveText('Semana');
+    await expect(bar.getByText('Semana', { exact: true })).toBeVisible();
+    await expect(bar.getByRole('button', { name: 'Menu da conta' })).toBeVisible();
     await expect(bar.getByRole('link')).toHaveCount(0);
     expect((await box(bar)).height).toBeLessThanOrEqual(48);
     await expectNoSeriousViolations(page);
@@ -155,6 +156,8 @@ test.describe('on a phone', () => {
 
     await page.goto(`/?iniciativa=${initiativeId}&detalhes=1`);
     await expect(panel).toBeVisible();
+    // The account menu appears once the page has hydrated, which the drag handlers need.
+    await expect(page.getByRole('button', { name: 'Menu da conta' })).toBeVisible();
     await dragDown(page, panel.locator('[data-sheet-handle]'), 260);
 
     await expect(panel).toHaveCount(0);

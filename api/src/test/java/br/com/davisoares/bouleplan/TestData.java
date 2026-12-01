@@ -42,7 +42,9 @@ public final class TestData {
     QuarkusTransaction.requiringNew()
         .run(() -> {
           entityManager
-              .createNativeQuery("insert into app_user (id, name) values (?1, 'Other')")
+              .createNativeQuery(
+                  "insert into app_user (id, name, email)"
+                      + " values (?1, 'Other', cast(?1 as text) || '@other.example.test')")
               .setParameter(1, otherUser)
               .executeUpdate();
           entityManager
@@ -87,7 +89,9 @@ public final class TestData {
     QuarkusTransaction.requiringNew()
         .run(() -> {
           entityManager
-              .createNativeQuery("insert into app_user (id, name) values (?1, 'Other')")
+              .createNativeQuery(
+                  "insert into app_user (id, name, email)"
+                      + " values (?1, 'Other', cast(?1 as text) || '@other.example.test')")
               .setParameter(1, otherUser)
               .executeUpdate();
           entityManager
@@ -164,7 +168,9 @@ public final class TestData {
     QuarkusTransaction.requiringNew()
         .run(() -> {
           entityManager
-              .createNativeQuery("insert into app_user (id, name) values (?1, 'Other')")
+              .createNativeQuery(
+                  "insert into app_user (id, name, email)"
+                      + " values (?1, 'Other', cast(?1 as text) || '@other.example.test')")
               .setParameter(1, otherUser)
               .executeUpdate();
           entityManager

@@ -120,6 +120,137 @@ describe('API proxy', () => {
     expect(await response.json()).toEqual({ host: 'localhost:8080' });
   });
 
+  it('forwards X-Forwarded-For as received: the edge proxy in front must overwrite it with the real client address', async () => {
+    server.use(
+      http.post(`${upstream}/auth/me`, ({ request }) =>
+        HttpResponse.json(
+          Object.fromEntries(
+            ['cookie', 'origin', 'user-agent', 'x-forwarded-for'].map((name) => [
+              name,
+              request.headers.get(name),
+            ]),
+          ),
+        ),
+      ),
+    );
+
+    const response = await POST(
+      new Request('http://web.test/api/auth/me', {
+        method: 'POST',
+        headers: {
+          cookie: '__Host-bp_session=abc',
+          origin: 'http://web.test',
+          'user-agent': 'Browser/1.0',
+          'x-forwarded-for': '203.0.113.7',
+        },
+      }),
+    );
+
+    expect(await response.json()).toEqual({
+      cookie: '__Host-bp_session=abc',
+      origin: 'http://web.test',
+      'user-agent': 'Browser/1.0',
+      'x-forwarded-for': '203.0.113.7',
+    });
+  });
+
+  it('returns every Set-Cookie header of the API', async () => {
+    server.use(
+      http.post(`${upstream}/auth/email/verify`, () => {
+        const headers = new Headers();
+        headers.append('set-cookie', '__Host-bp_session=abc; Path=/; HttpOnly; Secure');
+        headers.append('set-cookie', '__Host-bp_oauth=; Path=/; Max-Age=0');
+        return new HttpResponse(null, { status: 200, headers });
+      }),
+    );
+
+    const response = await POST(
+      new Request('http://web.test/api/auth/email/verify', { method: 'POST' }),
+    );
+
+    expect(response.headers.getSetCookie()).toEqual([
+      '__Host-bp_session=abc; Path=/; HttpOnly; Secure',
+      '__Host-bp_oauth=; Path=/; Max-Age=0',
+    ]);
+  });
+
+  it.each([
+    ['an external URL', 'https://accounts.google.com/o/oauth2/v2/auth?x=1'],
+    ['a path of the web app', '/entrar?erro=convite'],
+  ])(
+    'passes a redirect to %s through untouched and without following it',
+    async (_name, location) => {
+      server.use(
+        http.get(
+          `${upstream}/auth/google/start`,
+          () => new HttpResponse(null, { status: 302, headers: { location } }),
+        ),
+      );
+
+      const response = await GET(new Request('http://web.test/api/auth/google/start'));
+
+      expect(response.status).toBe(302);
+      expect(response.headers.get('location')).toBe(location);
+    },
+  );
+
+  it.each([
+    '/api/q/dev',
+    '/api/q',
+    '/api/q/openapi',
+    '/api/q/metrics',
+    '/api//q/dev',
+    '/api/Q/dev',
+    '/api/q/health-ui',
+    '/api/q/health/../dev',
+    '/api/%71/openapi',
+    '/api/%51/openapi',
+    '/api/q%2Fopenapi',
+    '/api/q;x/openapi',
+    '/api/%2571/openapi',
+    '/api/q%5Cdev',
+    '/api/foo/../q/dev',
+    '/api/./q/dev',
+  ])('blocks the management path %s without reaching the API', async (path) => {
+    let reached = false;
+    server.use(
+      http.all(`${upstream}/*`, () => {
+        reached = true;
+        return HttpResponse.json({});
+      }),
+    );
+
+    const response = await GET(new Request(`http://web.test${path}`));
+
+    expect(response.status).toBe(404);
+    expect(reached).toBe(false);
+  });
+
+  it.each(['/api/q/health/live', '/api/q/health/ready', '/api/q/health'])(
+    'lets the health path %s through',
+    async (path) => {
+      server.use(http.get(`${upstream}/q/health*`, () => HttpResponse.json({ status: 'UP' })));
+
+      const response = await GET(new Request(`http://web.test${path}`));
+
+      expect(response.status).toBe(200);
+    },
+  );
+
+  it('answers 400 for a path that cannot be read', async () => {
+    const response = await GET(new Request('http://web.test/api/%E0%A4%A'));
+
+    expect(response.status).toBe(400);
+  });
+
+  it('forwards the normalised path, so the API reads what was checked', async () => {
+    server.use(http.get(`${upstream}/initiatives/42`, () => HttpResponse.json({ ok: true })));
+
+    const response = await GET(new Request('http://web.test/api/initiatives//./x/../42'));
+
+    expect(await response.json()).toEqual({ ok: true });
+  });
+
   it('answers 502 when the API is unreachable', async () => {
     server.use(http.get(`${upstream}/initiatives`, () => HttpResponse.error()));
 

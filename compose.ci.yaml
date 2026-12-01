@@ -1,5 +1,40 @@
-# CI only: publishes the database so the Playwright reset helper can reach it.
+# CI only: publishes the database and the mail catcher for the Playwright helpers, and gives the
+# API throwaway sign-in settings. Every value here is a dummy.
 services:
   db:
     ports:
       - "127.0.0.1:5432:5432"
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:8025:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    # The Google stub runs in the Playwright process on the host.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      # BOULEPLAN_OWNER_EMAIL, APP_BASE_URL, SMTP_HOST and SMTP_FROM come from the e2e job's env.
+      BOULEPLAN_SIGNUP: invite
+      BOULEPLAN_INVITED_EMAILS: owner@example.test,ana@example.test,bruno@example.test
+      SMTP_PORT: "1025"
+      SMTP_TLS: "false"
+      # The e2e runs sign in many times from one address.
+      BOULEPLAN_AUTH_STARTS_PER_EMAIL: "1000"
+      BOULEPLAN_AUTH_STARTS_PER_ADDRESS: "1000"
+      BOULEPLAN_AUTH_VERIFIES_PER_ADDRESS: "1000"
+      GOOGLE_CLIENT_ID: e2e-client-id
+      GOOGLE_CLIENT_SECRET: e2e-client-secret
+      GOOGLE_ISSUER: http://localhost:9099
+      GOOGLE_AUTHORIZATION_ENDPOINT: http://localhost:9099/authorize
+      GOOGLE_TOKEN_ENDPOINT: http://host.docker.internal:9099/token
+      GOOGLE_JWKS_URI: http://host.docker.internal:9099/jwks
+    depends_on:
+      mailpit:
+        condition: service_healthy

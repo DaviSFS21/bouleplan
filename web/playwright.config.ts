@@ -4,6 +4,7 @@ const isCI = Boolean(process.env.CI);
 
 export default defineConfig({
   testDir: 'e2e',
+  globalSetup: './e2e/global-setup.ts',
   // Tests share one database, so they run one at a time.
   workers: 1,
   fullyParallel: false,
@@ -16,6 +17,8 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     // Motion skips its transform animations; the specs need no waits for them.
     reducedMotion: 'reduce',
+    // Signed in as the owner; the auth specs opt out.
+    storageState: 'e2e/.auth/owner.json',
   },
   projects: [
     {
