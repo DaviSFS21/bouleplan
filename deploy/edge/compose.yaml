@@ -11,8 +11,9 @@ services:
       - "443:443"
       - "443:443/udp"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./sites:/etc/caddy/sites:ro
+      # A directory, not single files: a replaced file keeps a stale inode inside a file bind mount.
+      # The deploy user writes config/ on the host; Caddy only reads it.
+      - ./config:/etc/caddy:ro
       - caddy-data:/data
       - caddy-config:/config
     networks:

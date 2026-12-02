@@ -13,16 +13,16 @@ push to main ─ CI green ─▶ Deploy workflow
    production ─ waits for your approval, pre-deploy dump, deploy.sh, smoke check
 
 server: /srv/bouleplan/
-   edge/      Caddy (80, 443), sites/<env>.caddy written by each deploy
-   prod/      .env (600), release/ (compose + scripts of the deployed commit), predeploy/ (last 3 dumps)
+   edge/      Caddy (80, 443); config/Caddyfile, and config/sites/<env>.caddy written by each deploy
+   prod/      .env (600), release/ (compose + scripts of the deployed commit), predeploy/ (newest 5 dumps)
    staging/   .env (600), release/
    backup/    config.env, rclone.conf (600): used by the nightly backup and the restore drill
 ```
 
 - Images are public on GHCR, so the server holds no registry credentials.
-- The `deploy` user is in the `docker` group, which is **root-equivalent**. Whoever holds the deploy SSH key (GitHub environment secrets) controls the server, so keep the `production` reviewer rule on and never reuse that key elsewhere.
+- The `deploy` user is in the `docker` group, which is **root-equivalent**. Whoever holds the deploy SSH key (GitHub environment secrets) controls the server. The same key sits in the `staging` and `restore-drill` environments, so those are exactly as powerful as `production`: the reviewer rule only gates the production job, not the key. Restrict the deployment branches (section 5) and never reuse the key elsewhere.
 - Migrations are forward-only and run when the API starts. The pre-deploy dump is the way back for data.
-- Memory limits (production: db 512m, api 768m, web 384m; staging: 256m, 512m, 256m; Caddy 128m) add up to about 2.8 GB of the 12 GB.
+- Memory limits (production: db 512m, api 768m, web 384m; staging: 256m, 768m, 256m; Caddy 128m) add up to about 3.1 GB of the 12 GB.
 
 ## 1. Oracle Cloud
 
@@ -31,12 +31,12 @@ server: /srv/bouleplan/
 3. Create a **VCN with internet connectivity** (the wizard creates the VCN, a public subnet, an internet gateway and routes). In the subnet's security list, allow ingress from `0.0.0.0/0` on TCP 22, TCP 80, TCP 443 and **UDP 443** (HTTP/3).
 4. Create the **VM**: shape `VM.Standard.A1.Flex` with 2 OCPU and 12 GB, image **Ubuntu 24.04 (aarch64)**, 100 GB boot volume, your own SSH public key (this is the admin login, user `ubuntu`). If São Paulo has no A1 capacity, retry later or see section 9.
 5. Create a **reserved public IP** and attach it to the VM's primary VNIC, so the address survives a rebuild. Note it down: `<VM_IP>`.
-6. Create two **Object Storage buckets** in the same region, for example `bouleplan-backups` (private). The second copy goes to Cloudflare R2 (section 4).
+6. Create one private **Object Storage bucket** in the same region, for example `bouleplan-backups`. The second copy goes to Cloudflare R2, which has its own bucket (section 4).
 7. Create a **Customer Secret Key** for your OCI user (Profile, My profile, Customer secret keys). Copy the secret immediately: it is shown once. Note the access key, the secret, and your Object Storage **namespace** (Tenancy details).
 
 ## 2. Prepare the server
 
-Generate the deploy key on your machine. It is only for GitHub Actions:
+Generate the deploy key on your machine. GitHub Actions uses it, and so can you for the `deploy@` logins below (the `ubuntu` login stays your admin login, the only one with `sudo`):
 
 ```bash
 ssh-keygen -t ed25519 -f bouleplan-deploy -C bouleplan-deploy -N ""
@@ -45,13 +45,13 @@ ssh-keygen -t ed25519 -f bouleplan-deploy -C bouleplan-deploy -N ""
 Log in as `ubuntu`, fetch the repository (it is public) and run the bootstrap with the **public** key:
 
 ```bash
-ssh ubuntu@<VM_IP>
+ssh -i <your ubuntu key> ubuntu@<VM_IP>
 sudo apt-get update && sudo apt-get install -y git
 git clone https://github.com/DaviSFS21/bouleplan.git
 sudo bouleplan/deploy/server/bootstrap.sh "ssh-ed25519 AAAA... bouleplan-deploy"
 ```
 
-The script is idempotent: rerun it to repair the host, or after `git pull` to update the edge proxy and the units. It installs Docker, unattended security upgrades, `age` and `rclone`; creates the `deploy` user; allows SSH by key only and no root login; opens only ports 22, 80 and 443 on the host (its own iptables chain placed ahead of Oracle's preinstalled `REJECT` rules, applied again at every boot); configures Docker log rotation (10 MB x 5); adds a 2 GB swap file; creates `/srv/bouleplan`; starts Caddy; and enables the nightly backup timer.
+The script is idempotent: rerun it to repair the host, or after `git pull` to update the edge proxy and the units. It installs Docker, unattended security upgrades, `age` and `rclone`; creates the `deploy` user; allows SSH by key only and no root login; opens only ports 22, 80 and 443 on the host (its own iptables chain placed ahead of Oracle's preinstalled `REJECT` rules, applied again at every boot). Docker's published ports bypass that chain, so a second set of rules in Docker's `DOCKER-USER` chain drops new connections from the public interface (found from the default route) to anything but 80/tcp, 443/tcp and 443/udp; it is applied again after boot and whenever Docker restarts; configures Docker log rotation (10 MB x 5); adds a 2 GB swap file; creates `/srv/bouleplan`; starts Caddy (its configuration is the `/srv/bouleplan/edge/config` directory, mounted read-only, so a changed file is picked up on the next reload); and enables the nightly backup timer.
 
 Open a **second** terminal and check that `ssh -i bouleplan-deploy deploy@<VM_IP>` works before closing the first one.
 
@@ -60,7 +60,7 @@ Pin the server's host key (this is what stops a man-in-the-middle during deploys
 ```bash
 ssh-keyscan -t ed25519 <VM_IP> > known_hosts.txt
 ssh-keygen -lf known_hosts.txt          # compare with the fingerprint printed on the server by:
-# ssh ubuntu@<VM_IP> ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+# ssh -i <your ubuntu key> ubuntu@<VM_IP> ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
 The contents of `known_hosts.txt` become the `SSH_KNOWN_HOSTS` secret.
@@ -99,10 +99,10 @@ age-keygen -o bouleplan-backup.key
 
 It prints the public key (`age1...`). Keep `bouleplan-backup.key` **offline** (password manager plus a printed or USB copy). Without it the backups cannot be read. The monthly restore drill needs the private key as well, so also paste the full file contents into the `restore-drill` GitHub environment secret `BACKUP_AGE_IDENTITY` (section 5). That is a deliberate second copy: anyone who can read that secret and the buckets can read your data.
 
-**Server settings.** Fill in the bucket names and the public key:
+**Server settings.** Fill in the bucket names (`OCI_BUCKET` is the Object Storage bucket, `R2_BUCKET` the R2 one) and the public key:
 
 ```bash
-ssh deploy@<VM_IP>
+ssh -i bouleplan-deploy deploy@<VM_IP>
 nano /srv/bouleplan/backup/config.env     # AGE_RECIPIENT, OCI_BUCKET, R2_BUCKET
 ```
 
@@ -130,7 +130,7 @@ acl = private
 no_check_bucket = true
 ```
 
-Check both: `rclone --config /srv/bouleplan/backup/rclone.conf lsd oci:` and `... lsd r2:` must list the buckets without errors.
+Check both with the bucket names: `rclone --config /srv/bouleplan/backup/rclone.conf lsf oci:<bucket>` and `... lsf r2:<bucket>` must run without errors (an empty listing is fine). Do not use `lsd`: a bucket-scoped token may not be allowed to list buckets.
 
 Retention is done by the backup script (7 daily, 4 weekly, 6 monthly), so no bucket lifecycle rules are needed.
 
@@ -146,7 +146,7 @@ The first Deploy run creates the two packages as private. After that run publish
 
 ### Environments
 
-Settings, Environments. Create `staging`, `production` and `restore-drill`. On `production`, turn on **Required reviewers** and add yourself. `staging` and `restore-drill` have no reviewer. The Deploy workflow reads the values from the environment of the job, so each environment holds its own.
+Settings, Environments. Create `staging`, `production` and `restore-drill`. On all three, set **Deployment branches and tags** to **Selected branches and tags** and add `main`, so no other branch can read the secrets. On `production`, turn on **Required reviewers** and add yourself. `staging` and `restore-drill` have no reviewer, but hold the same SSH key as `production`: whoever can run a workflow from `main` has that key, whatever the environment. The Deploy workflow reads the values from the environment of the job, so each environment holds its own.
 
 | Name | Kind | `staging` | `production` | `restore-drill` | Value |
 | --- | --- | :-: | :-: | :-: | --- |
@@ -188,15 +188,15 @@ Put the client id and secret in the GitHub environments (section 5).
 
 1. Merge to `main` (or re-run the latest Deploy). The `Deploy` workflow runs after CI is green: it publishes both images, deploys staging, then waits for you to approve production.
 2. Make the packages public (section 5), re-run failed jobs, and check `https://homolog.bouleplan.davisoares.com.br/entrar`.
-3. Approve the production job (Actions, the run, Review deployments). The first production deploy has no database to dump yet, and says so.
-4. Check that the timer is scheduled and run one backup by hand:
+3. Approve the production job (Actions, the run, Review deployments). The first production deploy has no database to dump yet, and says so. With several pending production approvals, approve only the newest and reject the older ones, so production never goes back to an older commit.
+4. Check that the timer is scheduled and run one backup by hand. The `deploy` user has no `sudo`: log in as `ubuntu` (`ssh -i <your ubuntu key> ubuntu@<VM_IP>`) for these commands:
 
    ```bash
    systemctl list-timers bouleplan-backup.timer
    sudo systemctl start bouleplan-backup.service && journalctl -u bouleplan-backup.service -n 20 --no-pager
    ```
 
-5. Run the **Restore drill** workflow (Actions, Run workflow). It must end green before you rely on the backups. It also runs monthly on day 1.
+5. Run the **Restore drill** workflow (Actions, Run workflow). It must end green before you rely on the backups. It also runs monthly on day 1 at 12:17 UTC, hours after the 03:00 backup. GitHub switches off scheduled workflows in a public repository after 60 days without repository activity: if the drill stops arriving, open the workflow in Actions and re-enable it.
 
 ### Logs and status
 
@@ -205,7 +205,7 @@ cd /srv/bouleplan/prod/release     # or staging
 docker compose -p bouleplan-prod -f compose.prod.yaml -f deploy/app/compose.server.yaml \
   --env-file deploy/app/defaults.production.env --env-file ../.env logs -f --tail 100 api
 docker compose -f /srv/bouleplan/edge/compose.yaml logs --tail 100 caddy   # JSON access log
-systemctl --failed
+systemctl --failed          # as the ubuntu login
 ```
 
 ### Rollback
@@ -215,14 +215,14 @@ Actions, **Deploy**, Run workflow: choose the environment and the full commit SH
 If the bad release also ran a migration, the old images may not work with the new schema. Restore the pre-deploy dump first (it is the production database as it was just before the bad deploy), then roll back the images:
 
 ```bash
-ssh deploy@<VM_IP>
+ssh -i bouleplan-deploy deploy@<VM_IP>
 cd /srv/bouleplan/prod/release
 c() { docker compose -p bouleplan-prod -f compose.prod.yaml -f deploy/app/compose.server.yaml \
   --env-file deploy/app/defaults.production.env --env-file ../.env "$@"; }
-ls -lt ../predeploy                       # <sha>.dump: the dump taken before deploying <sha>
+ls -t ../predeploy                        # <UTC timestamp>-<sha>.dump, taken just before deploying <sha>; the newest 5 are kept
 c stop api web
 c exec -T db sh -c 'dropdb -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
-c exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --exit-on-error' < ../predeploy/<sha>.dump
+c exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --exit-on-error' < ../predeploy/<timestamp>-<sha>.dump
 ```
 
 Then run the rollback workflow. Data written between the bad deploy and the restore is lost.
@@ -248,7 +248,7 @@ Then stop the app and load it into the production database exactly as in the rol
 
 ### Updating Caddy
 
-Dependabot proposes new Caddy images for `deploy/edge/compose.yaml` (after the 14-day cooldown). After merging one, run on the server: `cd bouleplan && git pull && sudo deploy/server/bootstrap.sh "<deploy public key>"`.
+Dependabot proposes new Caddy images for `deploy/edge/compose.yaml` (after the 14-day cooldown). After merging one, run on the server as `ubuntu`: `cd bouleplan && git pull && sudo deploy/server/bootstrap.sh "<deploy public key>"`.
 
 ## 8. What the pipeline checks
 

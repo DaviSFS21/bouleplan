@@ -3,9 +3,18 @@
 	servers {
 		protocols h1 h2 h3
 	}
+	# Also logs the request of proxy errors, so it needs the same redaction as the site access logs.
 	log {
 		output stdout
-		format json
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					delete token
+				}
+				request>headers>Referer delete
+			}
+		}
 	}
 }
 

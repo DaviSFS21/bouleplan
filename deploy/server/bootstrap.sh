@@ -29,7 +29,7 @@ export DEBIAN_FRONTEND=noninteractive
 
 log "Packages"
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl gnupg iptables unattended-upgrades age rclone openssh-server > /dev/null
+apt-get install -y -qq ca-certificates curl gnupg iptables iproute2 unattended-upgrades age rclone openssh-server > /dev/null
 
 log "Docker Engine and the compose plugin"
 if [[ ! -f /etc/apt/sources.list.d/docker.list ]]; then
@@ -102,8 +102,9 @@ fi
 
 log "Layout under /srv/bouleplan"
 install -d -m 755 -o deploy -g deploy /srv/bouleplan
-install -d -m 750 -o deploy -g deploy /srv/bouleplan/edge /srv/bouleplan/edge/sites \
+install -d -m 750 -o deploy -g deploy /srv/bouleplan/edge /srv/bouleplan/edge/config \
   /srv/bouleplan/prod /srv/bouleplan/prod/predeploy /srv/bouleplan/staging
+install -d -m 755 -o deploy -g deploy /srv/bouleplan/edge/config/sites
 install -d -m 700 -o deploy -g deploy /srv/bouleplan/backup
 if [[ ! -f /srv/bouleplan/backup/config.env ]]; then
   install -m 600 -o deploy -g deploy /dev/stdin /srv/bouleplan/backup/config.env <<'CONF'
@@ -114,15 +115,17 @@ R2_BUCKET=
 CONF
 fi
 
-log "Host firewall (22, 80, 443)"
+log "Host firewall (22, 80, 443, and the published container ports)"
 install -m 755 "$repo/deploy/server/firewall.sh" /usr/local/sbin/bouleplan-firewall
 if have_systemd; then
   install -m 644 "$repo/deploy/server/systemd/bouleplan-firewall.service" /etc/systemd/system/
+  install -m 644 "$repo/deploy/server/systemd/bouleplan-firewall-docker.service" /etc/systemd/system/
   systemctl daemon-reload
-  systemctl enable bouleplan-firewall.service > /dev/null
-  systemctl restart bouleplan-firewall.service
+  systemctl enable bouleplan-firewall.service bouleplan-firewall-docker.service > /dev/null
+  systemctl restart bouleplan-firewall.service bouleplan-firewall-docker.service
 elif iptables -L INPUT -n > /dev/null 2>&1; then
   /usr/local/sbin/bouleplan-firewall
+  /usr/local/sbin/bouleplan-firewall docker
 else
   log "skipped (no systemd and no netfilter access)"
 fi
@@ -131,10 +134,15 @@ log "Edge proxy"
 if docker_up; then
   docker network inspect edge > /dev/null 2>&1 || docker network create edge > /dev/null
   install -m 644 -o deploy -g deploy "$repo/deploy/edge/compose.yaml" /srv/bouleplan/edge/compose.yaml
-  install -m 644 -o deploy -g deploy "$repo/deploy/edge/Caddyfile" /srv/bouleplan/edge/Caddyfile
+  install -m 644 -o deploy -g deploy "$repo/deploy/edge/Caddyfile" /srv/bouleplan/edge/config/Caddyfile
   docker compose -f /srv/bouleplan/edge/compose.yaml up -d
-  # A reload picks up a changed Caddyfile, which a bind-mounted `up -d` alone does not.
-  docker compose -f /srv/bouleplan/edge/compose.yaml exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+  # `up -d` does not restart a running Caddy for a changed Caddyfile; a reload does. It may need a moment
+  # right after the container started.
+  for attempt in 1 2 3 4 5; do
+    docker compose -f /srv/bouleplan/edge/compose.yaml exec -T caddy caddy reload --config /etc/caddy/Caddyfile && break
+    [[ $attempt -lt 5 ]] || die "Caddy did not accept the reload"
+    sleep 2
+  done
 else
   log "skipped (Docker daemon is not running)"
 fi

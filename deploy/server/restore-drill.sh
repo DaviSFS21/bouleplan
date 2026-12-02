@@ -37,11 +37,12 @@ cleanup() { docker rm -f "$container" > /dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 docker run -d --name "$container" --memory 512m -e POSTGRES_PASSWORD=drill postgres:17-alpine > /dev/null
+# TCP on loopback: the entrypoint's temporary init server listens on the socket only.
 for _ in $(seq 1 30); do
-  docker exec "$container" pg_isready -U postgres > /dev/null 2>&1 && break
+  docker exec "$container" pg_isready -h 127.0.0.1 -U postgres > /dev/null 2>&1 && break
   sleep 2
 done
-docker exec "$container" pg_isready -U postgres > /dev/null || die "the throwaway database did not start"
+docker exec "$container" pg_isready -h 127.0.0.1 -U postgres > /dev/null || die "the throwaway database did not start"
 
 rclone cat "oci:$OCI_BUCKET/daily/$oci_name" \
   | age -d -i <(printf '%s\n' "$identity") \

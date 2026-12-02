@@ -29,16 +29,25 @@ compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' | age 
 weekday=$(TZ=America/Sao_Paulo date +%u)
 monthday=$(TZ=America/Sao_Paulo date +%d)
 
-for remote in "oci:$OCI_BUCKET" "r2:$R2_BUCKET"; do
-  rclone copyto "$tmp/$name" "$remote/daily/$name"
-  [[ $weekday == 7 ]] && rclone copyto "$remote/daily/$name" "$remote/weekly/$name"
-  [[ $monthday == 01 ]] && rclone copyto "$remote/daily/$name" "$remote/monthly/$name"
+# Called in an `||` context, where set -e is off: every step reports its own failure.
+upload() {
+  local remote=$1 retention prefix
+  rclone copyto "$tmp/$name" "$remote/daily/$name" || return 1
+  if [[ $weekday == 7 ]]; then rclone copyto "$remote/daily/$name" "$remote/weekly/$name" || return 1; fi
+  if [[ $monthday == 01 ]]; then rclone copyto "$remote/daily/$name" "$remote/monthly/$name" || return 1; fi
   # Listing first: a prefix that holds nothing yet is not an error worth failing the backup.
   for retention in daily:8d weekly:29d monthly:185d; do
     prefix=${retention%%:*}
     if rclone lsf "$remote/$prefix" > /dev/null 2>&1; then
-      rclone delete --min-age "${retention#*:}" "$remote/$prefix"
+      rclone delete --min-age "${retention#*:}" "$remote/$prefix" || return 1
     fi
   done
+}
+
+# One provider failing must not skip the other copy; the exit status reports it at the end.
+failed=()
+for remote in "oci:$OCI_BUCKET" "r2:$R2_BUCKET"; do
+  upload "$remote" || failed+=("$remote")
 done
+(( ${#failed[@]} == 0 )) || die "backup $name failed on: ${failed[*]}"
 echo "backup $name uploaded to both remotes"

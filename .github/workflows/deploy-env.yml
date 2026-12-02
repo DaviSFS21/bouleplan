@@ -75,7 +75,7 @@ jobs:
         run: |
           # Single quotes keep compose from interpolating $ in values; a quote or newline cannot be escaped.
           emit() {
-            case $2 in *\'* | *$'\n'*) echo "::error::$1 contains a quote or a newline"; exit 1 ;; esac
+            case $2 in *\'* | *$'\n'*) echo "::error::$1 contains a quote or a newline" >&2; exit 1 ;; esac
             printf "%s='%s'\n" "$1" "$2"
           }
           # Built in full first: a rejected value must not leave a truncated .env on the server.
@@ -94,7 +94,7 @@ jobs:
       - name: Upload the release
         run: |
           # shellcheck disable=SC2029 # expanded on purpose: the values are validated above
-          tar -czf - compose.prod.yaml deploy | ssh bp "set -e; cd /srv/bouleplan/$SHORT; rm -rf release.new; mkdir release.new; tar -xzf - -C release.new; rm -rf release; mv release.new release"
+          tar -czf - compose.prod.yaml deploy | ssh bp "set -e; cd /srv/bouleplan/$SHORT; rm -rf release.new release.old; mkdir release.new; tar -xzf - -C release.new; if [ -d release ]; then mv release release.old; fi; mv release.new release; rm -rf release.old"
 
       - name: Pre-deploy database dump
         if: inputs.environment == 'production'

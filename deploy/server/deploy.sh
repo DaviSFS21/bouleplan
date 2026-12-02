@@ -20,8 +20,8 @@ compose pull
 compose up -d --no-build --remove-orphans --wait --wait-timeout 300
 
 edge_dir=$bp_root/edge
-site=$edge_dir/sites/$env.caddy
-new_site=$(mktemp "$edge_dir/sites/.$env.XXXXXX")
+site=$edge_dir/config/sites/$env.caddy
+new_site=$(mktemp "$edge_dir/config/sites/.$env.XXXXXX")
 trap 'rm -f "$new_site"' EXIT
 deploy/edge/render-site.sh "$env" "$APP_HOST" "$EDGE_ALIAS" > "$new_site"
 chmod 644 "$new_site"

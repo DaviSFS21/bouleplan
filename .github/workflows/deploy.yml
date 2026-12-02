@@ -132,10 +132,10 @@ jobs:
   staging:
     name: Staging
     needs: manifest
-    # Runs after a publish, or alone for a rollback to staging; never when CI failed.
+    # After a successful publish, or alone for a rollback to staging; never when CI or the publish failed.
     if: >-
-      ${{ !cancelled() && !failure() && (
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push') ||
+      ${{ !cancelled() && (
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && needs.manifest.result == 'success') ||
       (github.event_name == 'workflow_dispatch' && inputs.environment == 'staging')) }}
     uses: ./.github/workflows/deploy-env.yml
     with:
@@ -145,9 +145,10 @@ jobs:
   production:
     name: Production
     needs: [manifest, staging]
+    # On a push, only after staging succeeded; a rollback dispatch skips both and goes straight here.
     if: >-
-      ${{ !cancelled() && !failure() && (
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push') ||
+      ${{ !cancelled() && (
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && needs.manifest.result == 'success' && needs.staging.result == 'success') ||
       (github.event_name == 'workflow_dispatch' && inputs.environment == 'production')) }}
     uses: ./.github/workflows/deploy-env.yml
     with:

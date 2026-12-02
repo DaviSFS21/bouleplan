@@ -20,7 +20,17 @@ cat <<SITE
 $host {
 	log {
 		output stdout
-		format json
+		# The one-time sign-in token travels in the query of /entrar/confirmar, and the page's own
+		# requests carry that URL as Referer.
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					delete token
+				}
+				request>headers>Referer delete
+			}
+		}
 	}
 	encode zstd gzip
 	header {
