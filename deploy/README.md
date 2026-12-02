@@ -22,7 +22,7 @@ server: /srv/bouleplan/
 - Images are public on GHCR, so the server holds no registry credentials.
 - The `deploy` user is in the `docker` group, which is **root-equivalent**. Whoever holds the deploy SSH key (GitHub environment secrets) controls the server. The same key sits in the `staging` and `restore-drill` environments, so those are exactly as powerful as `production`: the reviewer rule only gates the production job, not the key. Restrict the deployment branches (section 5) and never reuse the key elsewhere.
 - Migrations are forward-only and run when the API starts. The pre-deploy dump is the way back for data.
-- Memory limits (production: db 512m, api 768m, web 384m; staging: 256m, 768m, 256m; Caddy 128m) add up to about 3.1 GB of the 12 GB.
+- Memory limits (production: db 512m, api 768m, web 384m; staging: 256m, 768m, 256m; Caddy 128m) add up to about 3.0 GB of the 12 GB.
 
 ## 1. Oracle Cloud
 
@@ -51,7 +51,17 @@ git clone https://github.com/DaviSFS21/bouleplan.git
 sudo bouleplan/deploy/server/bootstrap.sh "ssh-ed25519 AAAA... bouleplan-deploy"
 ```
 
-The script is idempotent: rerun it to repair the host, or after `git pull` to update the edge proxy and the units. It installs Docker, unattended security upgrades, `age` and `rclone`; creates the `deploy` user; allows SSH by key only and no root login; opens only ports 22, 80 and 443 on the host (its own iptables chain placed ahead of Oracle's preinstalled `REJECT` rules, applied again at every boot). Docker's published ports bypass that chain, so a second set of rules in Docker's `DOCKER-USER` chain drops new connections from the public interface (found from the default route) to anything but 80/tcp, 443/tcp and 443/udp; it is applied again after boot and whenever Docker restarts; configures Docker log rotation (10 MB x 5); adds a 2 GB swap file; creates `/srv/bouleplan`; starts Caddy (its configuration is the `/srv/bouleplan/edge/config` directory, mounted read-only, so a changed file is picked up on the next reload); and enables the nightly backup timer.
+The script is idempotent: rerun it to repair the host, or after `git pull` to update the edge proxy and the units. It:
+
+- installs Docker, unattended security upgrades, `age` and `rclone`;
+- creates the `deploy` user, and allows SSH by key only, with no root login;
+- opens only ports 22, 80 and 443 on the host, with its own iptables chain placed ahead of Oracle's preinstalled `REJECT` rules and applied again at every boot;
+- adds rules to Docker's `DOCKER-USER` chain, because ports published by containers bypass the host chain: new connections from the public interface (found from the default route) reach only 80/tcp, 443/tcp and 443/udp. They are applied again after boot and whenever Docker restarts;
+- configures Docker log rotation (10 MB x 5) and adds a 2 GB swap file;
+- creates `/srv/bouleplan` and starts Caddy, whose configuration is the `/srv/bouleplan/edge/config` directory, mounted read-only, so a changed file is picked up on the next reload;
+- enables the nightly backup timer.
+
+Once, after the first bootstrap, check that the Docker rules come back after a Docker restart (as `ubuntu`): `sudo systemctl restart docker && sudo iptables -S DOCKER-USER` must list the jump to `BOULEPLAN-DOCKER`.
 
 Open a **second** terminal and check that `ssh -i bouleplan-deploy deploy@<VM_IP>` works before closing the first one.
 
@@ -226,6 +236,8 @@ c exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner 
 ```
 
 Then run the rollback workflow. Data written between the bad deploy and the restore is lost.
+
+A production deploy or rollback stops at the dump step when the database volume exists but `db` is not running (it never deploys without a dump). Start it with `c up -d db`, or fix whatever stopped it, then re-run the job.
 
 ### Manual restore from a backup
 

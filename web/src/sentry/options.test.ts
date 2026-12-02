@@ -108,6 +108,45 @@ describe('scrubEvent', () => {
     expect(scrubEvent(event).message?.endsWith(' [email]')).toBe(true);
   });
 
+  it('strips the query from stack frame file names', () => {
+    const event = {
+      exception: {
+        values: [
+          {
+            stacktrace: {
+              frames: [
+                {
+                  filename: 'https://app.test/entrar/confirmar?token=secret#x',
+                  abs_path: 'https://app.test/entrar/confirmar?token=secret',
+                },
+                { function: 'anonymous' },
+              ],
+            },
+          },
+        ],
+      },
+    } as ErrorEvent;
+
+    const frames = scrubEvent(event).exception?.values?.[0]?.stacktrace?.frames;
+
+    expect(frames?.[0]).toEqual({
+      filename: 'https://app.test/entrar/confirmar',
+      abs_path: 'https://app.test/entrar/confirmar',
+    });
+    expect(frames?.[1]).toEqual({ function: 'anonymous' });
+  });
+
+  it('keeps module specifiers that only look like addresses', () => {
+    const event = {
+      message:
+        "Can't resolve '@/components/foo.module.css' or '@scope/pkg.js' for ana@example.test",
+    } as ErrorEvent;
+
+    expect(scrubEvent(event).message).toBe(
+      "Can't resolve '@/components/foo.module.css' or '@scope/pkg.js' for [email]",
+    );
+  });
+
   it('accepts an event with nothing to scrub', () => {
     expect(scrubEvent({ type: undefined })).toEqual({ type: undefined });
   });

@@ -9,7 +9,9 @@ import java.util.regex.Pattern;
 /** Removes personal data from an event before it leaves the process. */
 final class SentryScrubber {
 
-  private static final Pattern EMAIL = Pattern.compile("[\\w.+-]++@[\\w-]++(?:\\.[\\w-]++)++");
+  // The lookbehind lets a match start only at a token boundary, which keeps the scan linear.
+  private static final Pattern EMAIL =
+      Pattern.compile("(?<![\\w.+-])[\\w.+-]++@[\\w-]++(?:\\.[\\w-]++)++");
 
   private SentryScrubber() {}
 

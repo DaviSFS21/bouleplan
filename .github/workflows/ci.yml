@@ -238,13 +238,13 @@ jobs:
       - name: Caddy config (global file and one generated site per environment)
         run: |
           image=$(docker compose -f deploy/edge/compose.yaml config --images)
-          mkdir -p "$RUNNER_TEMP/sites"
-          deploy/edge/render-site.sh production app.example.test bouleplan-prod-web > "$RUNNER_TEMP/sites/production.caddy"
-          deploy/edge/render-site.sh staging homolog.example.test bouleplan-staging-web > "$RUNNER_TEMP/sites/staging.caddy"
-          docker run --rm \
-            -v "$PWD/deploy/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
-            -v "$RUNNER_TEMP/sites:/etc/caddy/sites:ro" \
-            "$image" caddy validate --config /etc/caddy/Caddyfile
+          # Same layout as the server: one config directory mounted read-only.
+          config="$RUNNER_TEMP/caddy-config"
+          mkdir -p "$config/sites"
+          cp deploy/edge/Caddyfile "$config/"
+          deploy/edge/render-site.sh production app.example.test bouleplan-prod-web > "$config/sites/production.caddy"
+          deploy/edge/render-site.sh staging homolog.example.test bouleplan-staging-web > "$config/sites/staging.caddy"
+          docker run --rm -v "$config:/etc/caddy:ro" "$image" caddy validate --config /etc/caddy/Caddyfile
 
   arm64:
     name: arm64 · production images smoke run

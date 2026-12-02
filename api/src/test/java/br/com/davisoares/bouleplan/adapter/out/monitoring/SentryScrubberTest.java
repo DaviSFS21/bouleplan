@@ -8,8 +8,10 @@ import io.sentry.protocol.Request;
 import io.sentry.protocol.SentryException;
 import io.sentry.protocol.User;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 class SentryScrubberTest {
 
@@ -28,7 +30,8 @@ class SentryScrubberTest {
   }
 
   @Test
-  @DisplayName("a very long input without an email is scrubbed without a stack overflow")
+  @Timeout(value = 5, unit = TimeUnit.SECONDS)
+  @DisplayName("a very long input without an email is scrubbed in linear time")
   void longInputCompletes() {
     String longText = "a.".repeat(100_000) + " ana@example.test";
 

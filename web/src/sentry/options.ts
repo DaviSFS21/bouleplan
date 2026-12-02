@@ -1,8 +1,12 @@
 import type { ErrorEvent } from '@sentry/nextjs';
 
+const LOCAL_PART_END = /[\w.+-]/;
+
 function looksLikeEmail(token: string): boolean {
   const at = token.indexOf('@');
-  return at > 0 && token.indexOf('.', at + 2) > at + 1;
+  if (at < 1 || !LOCAL_PART_END.test(token.charAt(at - 1))) return false;
+  const domain = token.slice(at + 1);
+  return !domain.includes('/') && domain.indexOf('.') > 0;
 }
 
 function scrub(text: string | undefined): string | undefined {
@@ -36,6 +40,10 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
   }
   for (const exception of event.exception?.values ?? []) {
     if (exception.value) exception.value = scrub(exception.value);
+    for (const frame of exception.stacktrace?.frames ?? []) {
+      if (frame.filename) frame.filename = stripQuery(frame.filename);
+      if (frame.abs_path) frame.abs_path = stripQuery(frame.abs_path);
+    }
   }
   return event;
 }
