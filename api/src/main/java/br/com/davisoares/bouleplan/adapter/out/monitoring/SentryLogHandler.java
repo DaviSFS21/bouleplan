@@ -9,6 +9,7 @@ import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.SimpleFormatter;
+import org.jboss.logmanager.ExtLogRecord;
 
 /** Sends log records of level ERROR and above to Sentry. */
 final class SentryLogHandler extends Handler {
@@ -23,19 +24,25 @@ final class SentryLogHandler extends Handler {
   }
 
   @Override
-  public void publish(LogRecord record) {
-    String logger = record.getLoggerName();
-    if (record.getLevel().intValue() < Level.SEVERE.intValue()
+  public void publish(LogRecord logRecord) {
+    String logger = logRecord.getLoggerName();
+    if (logRecord.getLevel().intValue() < Level.SEVERE.intValue()
         || (logger != null && logger.startsWith(SDK_LOGGER_PREFIX))) {
       return;
     }
-    SentryEvent event = new SentryEvent(record.getThrown());
+    SentryEvent event = new SentryEvent(logRecord.getThrown());
     event.setLevel(SentryLevel.ERROR);
     event.setLogger(logger);
     Message message = new Message();
-    message.setFormatted(formatter.formatMessage(record));
+    message.setFormatted(formatted(logRecord));
     event.setMessage(message);
     Sentry.captureEvent(event);
+  }
+
+  private String formatted(LogRecord logRecord) {
+    return logRecord instanceof ExtLogRecord extRecord
+        ? extRecord.getFormattedMessage()
+        : formatter.formatMessage(logRecord);
   }
 
   @Override

@@ -1,9 +1,10 @@
-package br.com.davisoares.bouleplan.adapter.in.rest;
+package br.com.davisoares.bouleplan.adapter.out.mail;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import br.com.davisoares.bouleplan.Anonymous;
 import br.com.davisoares.bouleplan.TestUsers;
+import br.com.davisoares.bouleplan.adapter.in.rest.AuthApi;
 import io.quarkus.mailer.MockMailbox;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;

@@ -1,6 +1,5 @@
 package br.com.davisoares.bouleplan.adapter.out.monitoring;
 
-import io.sentry.Hint;
 import io.sentry.SentryEvent;
 import io.sentry.protocol.Message;
 import io.sentry.protocol.SentryException;
@@ -10,7 +9,7 @@ import java.util.regex.Pattern;
 /** Removes personal data from an event before it leaves the process. */
 final class SentryScrubber {
 
-  private static final Pattern EMAIL = Pattern.compile("[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+");
+  private static final Pattern EMAIL = Pattern.compile("[\\w.+-]++@[\\w-]++(?:\\.[\\w-]++)++");
 
   private SentryScrubber() {}
 
@@ -19,7 +18,7 @@ final class SentryScrubber {
   }
 
   /** The {@code beforeSend} callback: scrubs text, and keeps request and user data out. */
-  static SentryEvent beforeSend(SentryEvent event, Hint hint) {
+  static SentryEvent beforeSend(SentryEvent event) {
     Message message = event.getMessage();
     if (message != null) {
       message.setMessage(scrub(message.getMessage()));

@@ -21,6 +21,7 @@ describe('sentryOptions', () => {
       release: 'abc123',
       sendDefaultPii: false,
       tracesSampleRate: 0,
+      maxBreadcrumbs: 0,
     });
     expect(options?.beforeSend).toBe(scrubEvent);
     expect(options).not.toHaveProperty('replaysSessionSampleRate');
@@ -68,6 +69,43 @@ describe('scrubEvent', () => {
     expect(scrubbed.logentry?.message).toBe('Failed for %s');
     expect(scrubbed.exception?.values?.[0]?.value).toBe('Invalid [email] or [email]');
     expect(scrubbed.exception?.values?.[1]?.value).toBeUndefined();
+  });
+
+  it('strips the query and fragment from the request URL and drops the query string', () => {
+    const event: ErrorEvent = {
+      type: undefined,
+      request: {
+        url: 'https://app.test/entrar/confirmar?token=secret123&x=1#frag',
+        query_string: 'token=secret123',
+      },
+    };
+
+    const { request } = scrubEvent(event);
+
+    expect(request?.url).toBe('https://app.test/entrar/confirmar');
+    expect(request).not.toHaveProperty('query_string');
+  });
+
+  it('scrubs emails from log entry params', () => {
+    const event: ErrorEvent = {
+      type: undefined,
+      logentry: { message: 'Failed for %s', params: ['bruno@example.test', 42] },
+    };
+
+    expect(scrubEvent(event).logentry?.params).toEqual(['[email]', 42]);
+  });
+
+  it('strips the query from a relative request URL', () => {
+    const event: ErrorEvent = { type: undefined, request: { url: '/relative?token=x' } };
+
+    expect(scrubEvent(event).request?.url).toBe('/relative');
+  });
+
+  it('scrubs a long input without an at sign in linear time', () => {
+    const long = `${'a.'.repeat(100_000)} ana@example.test`;
+    const event: ErrorEvent = { type: undefined, message: long };
+
+    expect(scrubEvent(event).message?.endsWith(' [email]')).toBe(true);
   });
 
   it('accepts an event with nothing to scrub', () => {

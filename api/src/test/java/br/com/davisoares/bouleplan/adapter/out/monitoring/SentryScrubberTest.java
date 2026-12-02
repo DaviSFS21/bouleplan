@@ -2,7 +2,6 @@ package br.com.davisoares.bouleplan.adapter.out.monitoring;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.sentry.Hint;
 import io.sentry.SentryEvent;
 import io.sentry.protocol.Message;
 import io.sentry.protocol.Request;
@@ -29,6 +28,14 @@ class SentryScrubberTest {
   }
 
   @Test
+  @DisplayName("a very long input without an email is scrubbed without a stack overflow")
+  void longInputCompletes() {
+    String longText = "a.".repeat(100_000) + " ana@example.test";
+
+    assertThat(SentryScrubber.scrub(longText)).endsWith(" [email]");
+  }
+
+  @Test
   @DisplayName("beforeSend scrubs the message and exceptions and drops request and user data")
   void beforeSendScrubsEvent() {
     SentryEvent event = new SentryEvent();
@@ -42,7 +49,7 @@ class SentryScrubberTest {
     event.setRequest(new Request());
     event.setUser(new User());
 
-    SentryEvent result = SentryScrubber.beforeSend(event, new Hint());
+    SentryEvent result = SentryScrubber.beforeSend(event);
 
     assertThat(result.getMessage().getMessage()).isEqualTo("failed for [email]");
     assertThat(result.getMessage().getFormatted()).isEqualTo("failed for [email]");
@@ -54,6 +61,6 @@ class SentryScrubberTest {
   @Test
   @DisplayName("beforeSend accepts an event with no message and no exceptions")
   void beforeSendToleratesEmptyEvent() {
-    assertThat(SentryScrubber.beforeSend(new SentryEvent(), new Hint())).isNotNull();
+    assertThat(SentryScrubber.beforeSend(new SentryEvent())).isNotNull();
   }
 }

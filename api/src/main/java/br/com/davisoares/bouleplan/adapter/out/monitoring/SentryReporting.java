@@ -53,6 +53,6 @@ public class SentryReporting {
     options.setSendDefaultPii(false);
     options.setTracesSampleRate(null);
     options.setMaxBreadcrumbs(0);
-    options.setBeforeSend(SentryScrubber::beforeSend);
+    options.setBeforeSend((event, hint) -> SentryScrubber.beforeSend(event));
   }
 }

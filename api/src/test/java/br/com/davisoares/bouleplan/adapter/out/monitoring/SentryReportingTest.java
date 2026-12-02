@@ -57,12 +57,12 @@ class SentryReportingTest {
   @DisplayName("an error record with an exception becomes a scrubbed event")
   void errorRecordIsReported() {
     initCapturing();
-    LogRecord record = new LogRecord(Level.SEVERE, "send to {0} failed");
-    record.setParameters(new Object[] {"a@b.test"});
-    record.setLoggerName("br.com.davisoares.bouleplan.Something");
-    record.setThrown(new IllegalStateException("boom for c@d.test"));
+    LogRecord logRecord = new LogRecord(Level.SEVERE, "send to {0} failed");
+    logRecord.setParameters(new Object[] {"a@b.test"});
+    logRecord.setLoggerName("br.com.davisoares.bouleplan.Something");
+    logRecord.setThrown(new IllegalStateException("boom for c@d.test"));
 
-    new SentryLogHandler().publish(record);
+    new SentryLogHandler().publish(logRecord);
 
     assertThat(sent).hasSize(1);
     SentryEvent event = sent.get(0);
