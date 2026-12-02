@@ -248,5 +248,11 @@ Required environment variables: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `BOULEPL
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | empty | Google sign-in is off without them |
 | `GOOGLE_REDIRECT_URI` | `APP_BASE_URL/api/auth/google/callback` | Callback registered with the Google client |
 | `GOOGLE_ISSUER`, `GOOGLE_AUTHORIZATION_ENDPOINT`, `GOOGLE_TOKEN_ENDPOINT`, `GOOGLE_JWKS_URI` | Google's | Point the flow at a stub in tests and end-to-end runs |
+| `MAIL_SUBJECT_PREFIX` | empty | Prepended verbatim to the sign-in email subject (staging sets `[homolog] `, with the trailing space) |
+| `SENTRY_DSN` | empty | Sentry project DSN; errors are reported only when it is set (nothing is sent otherwise) |
+| `SENTRY_ENVIRONMENT` | `production` | Sentry `environment` (`production` or `staging`) |
+| `APP_VERSION` | empty | Sentry `release` (the images set the commit SHA); never exposed by the API |
+
+Sentry sends no request bodies, cookies, headers or user data, strips email addresses from messages and exception values, and does no tracing. Console logs are JSON in production and plain text in dev and test.
 
 Every optional variable may be unset or empty (Docker Compose passes an unset one as empty); `HardenedDeploymentTest` boots the API that way. Google's signing keys are cached for an hour and read again when a token names an unknown key.
