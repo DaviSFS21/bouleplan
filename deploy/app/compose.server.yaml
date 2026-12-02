@@ -1,0 +1,32 @@
+# Server override of compose.prod.yaml. Used as:
+#   docker compose -p bouleplan-<env> -f compose.prod.yaml -f deploy/app/compose.server.yaml \
+#     --env-file deploy/app/defaults.<env>.env --env-file <env dir>/.env
+# Defaults here are the production values; defaults.staging.env lowers them.
+services:
+  db:
+    mem_limit: ${DB_MEM_LIMIT:-512m}
+
+  api:
+    mem_limit: ${API_MEM_LIMIT:-768m}
+    environment:
+      SENTRY_DSN: ${API_SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:?set SENTRY_ENVIRONMENT}
+      MAIL_SUBJECT_PREFIX: ${MAIL_SUBJECT_PREFIX:-}
+
+  web:
+    mem_limit: ${WEB_MEM_LIMIT:-384m}
+    # The edge proxy reaches the container over the shared network, so nothing is published.
+    ports: !reset []
+    environment:
+      SENTRY_DSN: ${WEB_SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:?set SENTRY_ENVIRONMENT}
+    networks:
+      default: {}
+      edge:
+        aliases:
+          - ${EDGE_ALIAS:?set EDGE_ALIAS}
+
+networks:
+  edge:
+    external: true
+    name: edge

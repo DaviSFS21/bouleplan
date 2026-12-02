@@ -1,0 +1,37 @@
+name: SSH setup
+description: Writes the deploy key and pinned known_hosts, and defines the `bp` host alias.
+inputs:
+  host:
+    description: Host name or address of the server
+    required: true
+  private-key:
+    description: Private key of the deploy user
+    required: true
+  known-hosts:
+    description: Pinned known_hosts line(s) of the server
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        HOST: ${{ inputs.host }}
+        PRIVATE_KEY: ${{ inputs.private-key }}
+        KNOWN_HOSTS: ${{ inputs.known-hosts }}
+      run: |
+        [[ $HOST =~ ^[A-Za-z0-9.-]+$ ]] || { echo "::error::invalid SSH_HOST"; exit 1; }
+        install -d -m 700 ~/.ssh
+        printf '%s\n' "$PRIVATE_KEY" > ~/.ssh/deploy_key
+        printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+        chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+        cat > ~/.ssh/config <<CONFIG
+        Host bp
+          HostName $HOST
+          User deploy
+          IdentityFile ~/.ssh/deploy_key
+          IdentitiesOnly yes
+          BatchMode yes
+          StrictHostKeyChecking yes
+          UserKnownHostsFile ~/.ssh/known_hosts
+          ServerAliveInterval 15
+        CONFIG

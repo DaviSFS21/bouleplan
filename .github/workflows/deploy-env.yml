@@ -1,0 +1,117 @@
+# Deploys one commit to one environment over SSH. Called by deploy.yml.
+name: Deploy environment
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: staging or production
+        type: string
+        required: true
+      sha:
+        description: Full commit SHA whose images are already published
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.sha }} to ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: ${{ inputs.environment }}
+    # Two deploys to one environment never overlap; the second waits.
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    env:
+      ENVIRONMENT: ${{ inputs.environment }}
+      SHA: ${{ inputs.sha }}
+      APP_HOST: ${{ vars.APP_HOST }}
+    steps:
+      - name: Validate inputs
+        run: |
+          [[ $ENVIRONMENT == staging || $ENVIRONMENT == production ]] || { echo "::error::unknown environment"; exit 1; }
+          [[ $SHA =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha must be a full 40-character commit sha"; exit 1; }
+          [[ $APP_HOST =~ ^[a-z0-9.-]+$ ]] || { echo "::error::set the APP_HOST variable of the $ENVIRONMENT environment"; exit 1; }
+          echo "SHORT=$([[ $ENVIRONMENT == production ]] && echo prod || echo staging)" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Both images exist for this commit
+        run: |
+          for image in api web; do
+            docker buildx imagetools inspect "ghcr.io/davisfs21/bouleplan-$image:sha-$SHA" > /dev/null
+          done
+
+      - uses: ./.github/actions/ssh-setup
+        with:
+          host: ${{ vars.SSH_HOST }}
+          private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+          known-hosts: ${{ secrets.SSH_KNOWN_HOSTS }}
+
+      - name: Write .env on the server
+        env:
+          DB_NAME: ${{ vars.DB_NAME }}
+          DB_USERNAME: ${{ vars.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          BOULEPLAN_OWNER_EMAIL: ${{ vars.BOULEPLAN_OWNER_EMAIL }}
+          BOULEPLAN_SIGNUP: ${{ vars.BOULEPLAN_SIGNUP }}
+          BOULEPLAN_INVITED_EMAILS: ${{ vars.BOULEPLAN_INVITED_EMAILS }}
+          SMTP_HOST: ${{ vars.SMTP_HOST }}
+          SMTP_PORT: ${{ vars.SMTP_PORT }}
+          SMTP_USERNAME: ${{ vars.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SMTP_FROM: ${{ vars.SMTP_FROM }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          API_SENTRY_DSN: ${{ secrets.API_SENTRY_DSN }}
+          WEB_SENTRY_DSN: ${{ secrets.WEB_SENTRY_DSN }}
+        run: |
+          # Single quotes keep compose from interpolating $ in values; a quote or newline cannot be escaped.
+          emit() {
+            case $2 in *\'* | *$'\n'*) echo "::error::$1 contains a quote or a newline"; exit 1 ;; esac
+            printf "%s='%s'\n" "$1" "$2"
+          }
+          # Built in full first: a rejected value must not leave a truncated .env on the server.
+          content=$(
+            emit APP_HOST "$APP_HOST"
+            emit APP_BASE_URL "https://$APP_HOST"
+            for name in DB_NAME DB_USERNAME DB_PASSWORD BOULEPLAN_OWNER_EMAIL BOULEPLAN_SIGNUP \
+              BOULEPLAN_INVITED_EMAILS SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD SMTP_FROM \
+              GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET API_SENTRY_DSN WEB_SENTRY_DSN; do
+              emit "$name" "${!name}"
+            done
+          )
+          # shellcheck disable=SC2029 # expanded on purpose: the values are validated above
+          printf '%s\n' "$content" | ssh bp "umask 077 && cat > /srv/bouleplan/$SHORT/.env.new && mv /srv/bouleplan/$SHORT/.env.new /srv/bouleplan/$SHORT/.env"
+
+      - name: Upload the release
+        run: |
+          # shellcheck disable=SC2029 # expanded on purpose: the values are validated above
+          tar -czf - compose.prod.yaml deploy | ssh bp "set -e; cd /srv/bouleplan/$SHORT; rm -rf release.new; mkdir release.new; tar -xzf - -C release.new; rm -rf release; mv release.new release"
+
+      - name: Pre-deploy database dump
+        if: inputs.environment == 'production'
+        run: |
+          # shellcheck disable=SC2029 # expanded on purpose: the values are validated above
+          ssh bp "cd /srv/bouleplan/prod/release && deploy/server/predeploy-dump.sh $SHA"
+
+      - name: Deploy
+        run: |
+          # shellcheck disable=SC2029 # expanded on purpose: the values are validated above
+          ssh bp "cd /srv/bouleplan/$SHORT/release && deploy/server/deploy.sh $ENVIRONMENT $SHA"
+
+      - name: Smoke check
+        run: |
+          for path in healthz entrar; do
+            curl --fail --silent --show-error --output /dev/null \
+              --retry 10 --retry-delay 6 --retry-all-errors --max-time 15 \
+              "https://$APP_HOST/$path"
+            echo "https://$APP_HOST/$path answers 200"
+          done

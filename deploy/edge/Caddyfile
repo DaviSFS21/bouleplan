@@ -1,0 +1,12 @@
+# Global part, installed once by bootstrap. Each environment's deploy writes its own site file.
+{
+	servers {
+		protocols h1 h2 h3
+	}
+	log {
+		output stdout
+		format json
+	}
+}
+
+import sites/*.caddy
