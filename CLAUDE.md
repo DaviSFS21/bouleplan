@@ -31,10 +31,10 @@ Personal monorepo: `api/` (Quarkus) and `web/` (Next.js). Read the root `README.
 - The UI follows the Bouléplan Design System: always use its tokens, never hard-coded colors or sizes.
 
 ## Data model (MVP)
-Eight tables: `app_user`, `initiative`, `epic`, `task`, `task_blocker`, `scheduled_item`, `calendar_event`, `introspection`. The ERD and modeling decisions live in Notion ("Técnico & Roadmap" page), which is the source of truth. The points most likely to cause mistakes:
+Eleven tables: `app_user`, `user_session`, `login_token`, `user_identity`, `initiative`, `epic`, `task`, `task_blocker`, `scheduled_item`, `calendar_event`, `introspection`. The ERD and modeling decisions live in Notion ("Técnico & Roadmap" page), which is the source of truth. The points most likely to cause mistakes:
 - Every task points to an `epic` ("Épico" in the UI; called phase before step 11); an initiative without named epics gets an implicit epic (`is_implicit = true`), which the UI hides.
 - `is_blocked` is the task's own situation, independent of `status` (`to_do`, `in_progress`, `done`) and of `task_blocker`.
 - Archive and delete are reversible (`archived_at`, `deleted_at`); only the item acted on gets the timestamp.
 - `initiative.color` stores the token name, never the hex value.
-- `app_user` (not `user`, a PostgreSQL reserved word). No authentication yet: a migration seeds one local user that owns all data.
+- `app_user` (not `user`, a PostgreSQL reserved word). Real accounts: sign-in by an emailed link or code, or with Google, never passwords; sessions are server-side (only the token hash is stored). All data belongs to the signed-in user, and another user's resource answers 404, never 403.
 - `introspection.answers` is `jsonb`: an ordered list of `{key, prompt, answer}`, keeping the question text with each answer.
