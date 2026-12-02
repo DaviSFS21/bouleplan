@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
 import { resetDatabase } from './reset-database';
 
 const SELECTED_URL = /\?iniciativa=[0-9a-f-]+$/;
