@@ -8,6 +8,8 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Event;
 import jakarta.enterprise.event.Observes;
 import jakarta.enterprise.event.TransactionPhase;
+import java.util.Optional;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 /**
@@ -22,20 +24,25 @@ public class SmtpSignInMailer implements SignInMailer {
 
   private final Event<PendingMail> events;
   private final Mailer mailer;
+  private final String subjectPrefix;
 
   /** An email waiting for the commit of the transaction that fired it. */
   record PendingMail(Mail mail) {}
 
-  /** Wires the event source and the mailer. */
-  public SmtpSignInMailer(Event<PendingMail> events, Mailer mailer) {
+  /** Wires the event source, the mailer and the subject prefix. */
+  public SmtpSignInMailer(
+      Event<PendingMail> events,
+      Mailer mailer,
+      @ConfigProperty(name = "bouleplan.mail.subject-prefix") Optional<String> subjectPrefix) {
     this.events = events;
     this.mailer = mailer;
+    this.subjectPrefix = subjectPrefix.orElse("");
   }
 
   @Override
   public void send(String email, String link, String code) {
     Mail mail =
-        Mail.withText(email, SignInEmail.SUBJECT, SignInEmail.text(link, code))
+        Mail.withText(email, subjectPrefix + SignInEmail.SUBJECT, SignInEmail.text(link, code))
             .setHtml(SignInEmail.html(link, code));
     events.fire(new PendingMail(mail));
   }

@@ -105,7 +105,7 @@ CI runs the same tests in the `e2e` job, against the production images started w
    docker compose -f compose.prod.yaml up -d --build
    ```
 
-3. The web port is published on the loopback interface only (`127.0.0.1:<WEB_PORT>`), for the edge proxy that sits in front of it; to try the app from another machine, tunnel to it or edit the `ports` entry in `compose.prod.yaml`. Open it at `http://127.0.0.1:<WEB_PORT>` on the host. The web port must sit behind an edge proxy (Caddy, step 14) that **overwrites** `X-Forwarded-For` with the real client address instead of appending to a value from the client: the API trusts that header from the web container, and the sign-in limits are per client address. The API applies the database migrations when it starts, and the web container waits for the API to be healthy.
+3. The web port is published on the loopback interface only (`127.0.0.1:<WEB_PORT>`), for the edge proxy that sits in front of it; to try the app from another machine, tunnel to it or edit the `ports` entry in `compose.prod.yaml`. Open it at `http://127.0.0.1:<WEB_PORT>` on the host. The web port must sit behind an edge proxy (Caddy, as in the runbook) that **overwrites** `X-Forwarded-For` with the real client address instead of appending to a value from the client: the API trusts that header from the web container, and the sign-in limits are per client address. The API applies the database migrations when it starts, and the web container waits for the API to be healthy.
 4. To update, run `git pull` and the same command again. Data lives in the `db-data` volume and survives rebuilds.
 5. Back up the database:
 
@@ -124,7 +124,11 @@ CI runs the same tests in the `e2e` job, against the production images started w
 
 The web container reads `API_URL` (set to `http://api:8080` in the compose file) when it starts, so pointing it at another API needs a restart, not a rebuild. To use published images instead of building, set `API_IMAGE` and `WEB_IMAGE` in `.env` and run `docker compose -f compose.prod.yaml pull` and `up -d`.
 
-**Accounts exist, but the app does not terminate TLS.** Do not expose it to the internet without an edge proxy in front of it that terminates TLS and overwrites `X-Forwarded-For` with the real client address (step 14 adds Caddy). That is why `compose.prod.yaml` publishes the web port on `127.0.0.1` only.
+**Accounts exist, but the app does not terminate TLS.** Do not expose it to the internet without an edge proxy in front of it that terminates TLS and overwrites `X-Forwarded-For` with the real client address. That is why `compose.prod.yaml` publishes the web port on `127.0.0.1` only.
+
+### Production and staging
+
+The real deployment (an OCI VM with Caddy for TLS, a staging and a production environment, GitHub Actions deploys, encrypted backups and a monthly restore drill) is described, step by step, in the runbook [`deploy/README.md`](deploy/README.md). It uses `compose.prod.yaml` plus the server override [`deploy/app/compose.server.yaml`](deploy/app/compose.server.yaml). The images are published for amd64 and arm64 to `ghcr.io/davisfs21/bouleplan-api` and `-web`, tagged `sha-<commit>` and `main`.
 
 ## Quality and CI
 
@@ -134,6 +138,10 @@ Every push to `main` and every pull request runs the [`CI`](.github/workflows/ci
 2. **Web**: Prettier, ESLint (zero warnings), type checking, tests with coverage, and the production build.
 3. **E2E**: builds both production images, starts them with PostgreSQL through `compose.prod.yaml` (plus `compose.ci.yaml`, which publishes the database port for the test reset), and runs the Playwright tests against the web container.
 4. **Sonar**: merges coverage from both sides and runs SonarQube Cloud. The job fails if the quality gate fails.
+5. **Deploy config**: `actionlint` on the workflows, `shellcheck` on `deploy/**/*.sh`, `caddy validate` on the edge config (with a generated site file per environment), and `docker compose config` on the server compose for both environments.
+6. **arm64**: builds both production images on an arm64 runner, starts them with `compose.prod.yaml` plus `compose.ci.yaml`, and expects 200 from `/healthz` and `/entrar`.
+
+After CI is green on `main`, the [`Deploy`](.github/workflows/deploy.yml) workflow publishes the images, deploys staging, and deploys production after a reviewer approves. The monthly [`Restore drill`](.github/workflows/restore-drill.yml) restores the newest backup into a throwaway database. Both are covered in the [runbook](deploy/README.md).
 
 ### One-time SonarQube Cloud setup
 

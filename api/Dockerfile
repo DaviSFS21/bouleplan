@@ -19,6 +19,10 @@ COPY --from=build /workspace/build/quarkus-app/*.jar ./
 COPY --from=build /workspace/build/quarkus-app/app/ app/
 COPY --from=build /workspace/build/quarkus-app/quarkus/ quarkus/
 
+# Last, so a new commit only invalidates the layers below this line.
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
+
 USER 185
 EXPOSE 8080
 # The JVM reads this variable itself, so it stays overridable at run time.

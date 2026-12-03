@@ -1,0 +1,14 @@
+[Unit]
+Description=Bouleplan firewall for published container ports (DOCKER-USER)
+After=docker.service network-online.target bouleplan-firewall.service
+Wants=network-online.target
+# A Docker restart restarts this unit too, so the rules are applied again once Docker is back.
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/bouleplan-firewall docker
+
+[Install]
+WantedBy=multi-user.target docker.service

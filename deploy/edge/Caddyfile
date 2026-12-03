@@ -1,0 +1,21 @@
+# Global part, installed once by bootstrap. Each environment's deploy writes its own site file.
+{
+	servers {
+		protocols h1 h2 h3
+	}
+	# Also logs the request of proxy errors, so it needs the same redaction as the site access logs.
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					delete token
+				}
+				request>headers>Referer delete
+			}
+		}
+	}
+}
+
+import sites/*.caddy

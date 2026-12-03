@@ -98,6 +98,20 @@ updates:
       - dependency-name: node
         update-types: ["version-update:semver-major"]
 
+  - package-ecosystem: docker-compose
+    directory: /deploy/edge
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: build
+      include: scope
+    labels: [dependencies, ci]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

@@ -23,11 +23,23 @@ Opens at <http://localhost:3000>.
 
 ## Configuration
 
-| Variable  | Default                 | What it does                                                                                                                                                               |
-| --------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `API_URL` | `http://localhost:8080` | Backend base URL, read at runtime. The route handler in `src/app/api/[...path]/route.ts` proxies `/api/*` to `${API_URL}/*`, so the browser only talks to the same origin. |
+| Variable             | Default                 | What it does                                                                                                                                                                                                             |
+| -------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `API_URL`            | `http://localhost:8080` | Backend base URL, read at runtime. The route handler in `src/app/api/[...path]/route.ts` proxies `/api/*` to `${API_URL}/*`, so the browser only talks to the same origin.                                               |
+| `SENTRY_DSN`         | empty                   | Sentry DSN of the web project, read at runtime on the server and handed to the browser by the root layout. Empty or absent: Sentry is not started at all (dev, tests, CI). Its origin is added to the CSP `connect-src`. |
+| `SENTRY_ENVIRONMENT` | empty                   | Sentry `environment` (`production` or `staging`).                                                                                                                                                                        |
+| `APP_VERSION`        | empty                   | Sentry `release`; the images bake in the commit SHA.                                                                                                                                                                     |
+
+Nothing is configured at build time, so one image serves staging and production. Sentry runs with `sendDefaultPii: false`, no session replay and no tracing; `beforeSend` drops request cookies, headers and bodies and the user, and replaces email addresses in messages and exception values with `[email]`. Source maps are not uploaded.
 
 The proxy forwards `Cookie`, `Origin`, `User-Agent` and `X-Forwarded-For` (Next.js fills the last one with the client address when no edge proxy sent it), returns every `Set-Cookie` of the API and passes redirects through untouched (Google sign-in). The path is decoded until stable and normalised (`;params`, dot segments, slashes, backslashes) before it is checked and forwarded, so the API reads exactly what was checked; it answers 404 for the API's management paths (only `/q/health/*` is reachable) and 400 for a path it cannot read.
+
+## Health and security headers
+
+- `GET /healthz` answers `200 {"status":"ok"}` when `${API_URL}/q/health/ready` answers 200 and `503 {"status":"unavailable"}` otherwise (also when the API does not answer within 3 s). It is never cached and never redirected to sign-in; the compose healthcheck, the deploy smoke check and the uptime monitor use it.
+- `src/proxy.ts` sets an enforcing nonce CSP (`src/csp.ts`) on every page, the sign-in pages included, and passes the nonce to Next.js through the request headers. The root layout is rendered per request (`dynamic = 'force-dynamic'`) so the nonce reaches the framework scripts. `'unsafe-eval'` is allowed only in `next dev`.
+- `next.config.ts` adds `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` and `X-Frame-Options` to every route.
+- `e2e/test.ts` wraps Playwright's `test`: any `securitypolicyviolation` or CSP console message in any context fails the spec, so every spec imports `test` and `expect` from `./test`.
 
 ## Design system
 

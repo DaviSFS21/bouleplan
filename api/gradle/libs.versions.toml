@@ -7,10 +7,12 @@ assertj = "3.27.7"
 checkstyle = "14.4.0"
 pmd = "7.29.0"
 jacoco = "0.8.16"
+sentry = "8.64.0"
 
 [libraries]
 quarkus-bom = { module = "io.quarkus.platform:quarkus-bom", version.ref = "quarkus" }
 archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }
+sentry = { module = "io.sentry:sentry", version.ref = "sentry" }
 assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 
 # Tool entries, not dependencies: Dependabot only bumps declared libraries.

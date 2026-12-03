@@ -1,0 +1,156 @@
+# Publishes the images of every green commit on main, deploys them to staging, and to production
+# after the reviewer approves. workflow_dispatch redeploys an already published commit (rollback).
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to deploy to
+        type: choice
+        options: [staging, production]
+        required: true
+      sha:
+        description: Full commit SHA whose images were published earlier
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  # Registry paths are lowercase, unlike the repository owner.
+  API_IMAGE: ghcr.io/davisfs21/bouleplan-api
+  WEB_IMAGE: ghcr.io/davisfs21/bouleplan-web
+
+jobs:
+  publish:
+    name: Publish · ${{ matrix.arch }}
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+
+      - name: Build and push the API image by digest
+        id: api
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: api
+          build-args: APP_VERSION=${{ github.event.workflow_run.head_sha }}
+          outputs: type=image,name=${{ env.API_IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=publish-api-${{ matrix.arch }}
+          cache-to: type=gha,scope=publish-api-${{ matrix.arch }},mode=max
+
+      - name: Build and push the web image by digest
+        id: web
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: web
+          build-args: APP_VERSION=${{ github.event.workflow_run.head_sha }}
+          outputs: type=image,name=${{ env.WEB_IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=publish-web-${{ matrix.arch }}
+          cache-to: type=gha,scope=publish-web-${{ matrix.arch }},mode=max
+
+      - name: Record the digests
+        env:
+          API_DIGEST: ${{ steps.api.outputs.digest }}
+          WEB_DIGEST: ${{ steps.web.outputs.digest }}
+        run: |
+          mkdir digests
+          echo "${API_DIGEST#sha256:}" > "digests/api-${{ matrix.arch }}"
+          echo "${WEB_DIGEST#sha256:}" > "digests/web-${{ matrix.arch }}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests-${{ matrix.arch }}
+          path: digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  manifest:
+    name: Publish · multi-arch manifests
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digests-*
+          merge-multiple: true
+          path: digests
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+
+      - name: Create and check the manifests
+        run: |
+          for name in api web; do
+            image=$([[ $name == api ]] && echo "$API_IMAGE" || echo "$WEB_IMAGE")
+            sources=()
+            for file in digests/"$name"-*; do sources+=("$image@sha256:$(cat "$file")"); done
+            [[ ${#sources[@]} -eq 2 ]] || { echo "::error::expected two digests for $name"; exit 1; }
+            docker buildx imagetools create --tag "$image:sha-$SHA" --tag "$image:main" "${sources[@]}"
+            docker buildx imagetools inspect "$image:sha-$SHA"
+          done
+
+  staging:
+    name: Staging
+    needs: manifest
+    # After a successful publish, or alone for a rollback to staging; never when CI or the publish failed.
+    if: >-
+      ${{ !cancelled() && (
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && needs.manifest.result == 'success') ||
+      (github.event_name == 'workflow_dispatch' && inputs.environment == 'staging')) }}
+    uses: ./.github/workflows/deploy-env.yml
+    with:
+      environment: staging
+      sha: ${{ github.event.workflow_run.head_sha || inputs.sha }}
+
+  production:
+    name: Production
+    needs: [manifest, staging]
+    # On a push, only after staging succeeded; a rollback dispatch skips both and goes straight here.
+    if: >-
+      ${{ !cancelled() && (
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && needs.manifest.result == 'success' && needs.staging.result == 'success') ||
+      (github.event_name == 'workflow_dispatch' && inputs.environment == 'production')) }}
+    uses: ./.github/workflows/deploy-env.yml
+    with:
+      environment: production
+      sha: ${{ github.event.workflow_run.head_sha || inputs.sha }}

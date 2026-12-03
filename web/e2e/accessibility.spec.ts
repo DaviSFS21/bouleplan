@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
 import { expectNoSeriousViolations } from './axe';
 import { addEvent, reserve, seedInitiative, type World } from './api-seed';
 import { resetDatabase } from './reset-database';

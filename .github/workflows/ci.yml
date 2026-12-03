@@ -189,6 +189,112 @@ jobs:
             containers.log
           retention-days: 7
 
+  deploy-config:
+    name: Deploy config · workflows, scripts, Caddy and compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install actionlint and shellcheck (pinned)
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/dl"
+          cd "$RUNNER_TEMP/dl"
+          curl -fsSLO https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz
+          curl -fsSLO https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz
+          sha256sum -c - <<'SUMS'
+          023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757  actionlint_1.7.7_linux_amd64.tar.gz
+          8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198  shellcheck-v0.11.0.linux.x86_64.tar.xz
+          SUMS
+          tar -xzf actionlint_1.7.7_linux_amd64.tar.gz -C "$RUNNER_TEMP/bin" actionlint
+          tar -xJf shellcheck-v0.11.0.linux.x86_64.tar.xz -C "$RUNNER_TEMP/bin" --strip-components=1 shellcheck-v0.11.0/shellcheck
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Workflows (actionlint, which also runs shellcheck on run steps)
+        run: actionlint
+
+      - name: Deploy scripts (shellcheck)
+        run: find deploy -name '*.sh' -print0 | xargs -0 shellcheck -x
+
+      - name: Server compose files, both environments
+        run: |
+          sample="$RUNNER_TEMP/sample.env"
+          # Dummy values: compose only interpolates them.
+          cat > "$sample" <<'ENV'
+          DB_NAME=bouleplan
+          DB_USERNAME=bouleplan
+          DB_PASSWORD=sample
+          BOULEPLAN_OWNER_EMAIL=owner@example.test
+          APP_BASE_URL=https://app.example.test
+          SMTP_HOST=smtp.example.test
+          SMTP_FROM=Bouleplan <no-reply@example.test>
+          ENV
+          for env in production staging; do
+            docker compose -p "bouleplan-$env" -f compose.prod.yaml -f deploy/app/compose.server.yaml \
+              --env-file "deploy/app/defaults.$env.env" --env-file "$sample" config --quiet
+          done
+          docker compose -f deploy/edge/compose.yaml config --quiet
+
+      - name: Caddy config (global file and one generated site per environment)
+        run: |
+          image=$(docker compose -f deploy/edge/compose.yaml config --images)
+          # Same layout as the server: one config directory mounted read-only.
+          config="$RUNNER_TEMP/caddy-config"
+          mkdir -p "$config/sites"
+          cp deploy/edge/Caddyfile "$config/"
+          deploy/edge/render-site.sh production app.example.test bouleplan-prod-web > "$config/sites/production.caddy"
+          deploy/edge/render-site.sh staging homolog.example.test bouleplan-staging-web > "$config/sites/staging.caddy"
+          docker run --rm -v "$config:/etc/caddy:ro" "$image" caddy validate --config /etc/caddy/Caddyfile
+
+  arm64:
+    name: arm64 · production images smoke run
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      # Throwaway values, as in the e2e job.
+      DB_NAME: bouleplan
+      DB_USERNAME: bouleplan
+      DB_PASSWORD: smoke-password
+      COMPOSE_FILE: compose.prod.yaml:compose.ci.yaml
+      BOULEPLAN_OWNER_EMAIL: owner@example.test
+      APP_BASE_URL: http://localhost:3000
+      SMTP_HOST: mailpit
+      SMTP_FROM: Bouleplan <no-reply@example.test>
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the API image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: api
+          tags: bouleplan-api:local
+          load: true
+          cache-from: type=gha,scope=api-image-arm64
+          cache-to: type=gha,scope=api-image-arm64,mode=max
+
+      - name: Build the web image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: web
+          tags: bouleplan-web:local
+          load: true
+          cache-from: type=gha,scope=web-image-arm64
+          cache-to: type=gha,scope=web-image-arm64,mode=max
+
+      - name: Start the stack
+        run: docker compose up -d --no-build --wait --wait-timeout 180
+
+      - name: Health and sign-in page answer 200
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 http://localhost:3000/healthz
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 --output /dev/null http://localhost:3000/entrar
+
+      - name: Container logs (on failure)
+        if: failure()
+        run: docker compose logs --no-color
+
   sonar:
     name: Sonar · quality gate
     needs: [api, web]

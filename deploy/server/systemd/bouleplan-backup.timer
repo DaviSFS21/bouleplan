@@ -1,0 +1,9 @@
+[Unit]
+Description=Nightly Bouleplan backup at 03:00 São Paulo time
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 America/Sao_Paulo
+Persistent=true
+
+[Install]
+WantedBy=timers.target

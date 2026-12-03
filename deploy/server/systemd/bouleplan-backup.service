@@ -1,0 +1,10 @@
+[Unit]
+Description=Bouleplan encrypted database backup
+After=docker.service
+Requires=docker.service
+ConditionPathExists=/srv/bouleplan/prod/release/deploy/server/backup.sh
+
+[Service]
+Type=oneshot
+User=deploy
+ExecStart=/srv/bouleplan/prod/release/deploy/server/backup.sh

@@ -1,0 +1,14 @@
+[Unit]
+Description=Bouleplan host firewall (22, 80 and 443 only)
+# Oracle images restore their own rules with netfilter-persistent; ours must land after them.
+After=network-pre.target netfilter-persistent.service
+Before=network.target docker.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/bouleplan-firewall
+
+[Install]
+WantedBy=multi-user.target

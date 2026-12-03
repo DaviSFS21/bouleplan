@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from './test';
 import { expectNoSeriousViolations } from './axe';
 import { seedInitiative, type World } from './api-seed';
 import { box, dragDown } from './drag-sheet';

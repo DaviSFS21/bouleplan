@@ -1,0 +1,36 @@
+# Restores the newest production backup into a throwaway database. A failure emails the owner.
+name: Restore drill
+
+on:
+  schedule:
+    - cron: "17 12 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: restore-drill
+  cancel-in-progress: false
+
+jobs:
+  drill:
+    name: Restore the newest backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: restore-drill
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/ssh-setup
+        with:
+          host: ${{ vars.SSH_HOST }}
+          private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+          known-hosts: ${{ secrets.SSH_KNOWN_HOSTS }}
+
+      - name: Run the drill on the server
+        env:
+          BACKUP_AGE_IDENTITY: ${{ secrets.BACKUP_AGE_IDENTITY }}
+        run: printf '%s\n' "$BACKUP_AGE_IDENTITY" | ssh bp /srv/bouleplan/prod/release/deploy/server/restore-drill.sh

@@ -23,6 +23,8 @@ dependencies {
     implementation("io.quarkus:quarkus-security")
     implementation("io.quarkus:quarkus-mailer")
     implementation("io.quarkus:quarkus-scheduler")
+    implementation("io.quarkus:quarkus-logging-json")
+    implementation(libs.sentry)
     // Verifies the Google ID token signature; the version comes from the Quarkus BOM.
     implementation("org.bitbucket.b_c:jose4j")
 
