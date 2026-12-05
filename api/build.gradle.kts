@@ -99,6 +99,8 @@ tasks.test {
         excludeClassLoaders = listOf("*QuarkusClassLoader")
         setDestinationFile(layout.buildDirectory.file("jacoco-quarkus.exec").get().asFile)
     }
+    // quarkus-jacoco writes this report; as a declared output, a cached test run restores it for Sonar.
+    outputs.dir(layout.buildDirectory.dir("jacoco-report"))
 }
 
 tasks.jacocoTestReport {
