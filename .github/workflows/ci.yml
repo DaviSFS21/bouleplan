@@ -213,8 +213,8 @@ jobs:
       - name: Workflows (actionlint, which also runs shellcheck on run steps)
         run: actionlint
 
-      - name: Deploy scripts (shellcheck)
-        run: find deploy -name '*.sh' -print0 | xargs -0 shellcheck -x
+      - name: Shell scripts (shellcheck)
+        run: find deploy scripts -name '*.sh' -print0 | xargs -0 shellcheck -x
 
       - name: Server compose files, both environments
         run: |

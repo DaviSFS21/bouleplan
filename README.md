@@ -13,7 +13,10 @@ The name comes from the Boulé, the council of ancient Athens that prepared the 
 | `compose.yaml`          | PostgreSQL for local development; with `--profile dev`, the API, the web app and Mailpit (which catches the sign-in emails) too | Docker Compose                                                      |
 | `compose.prod.yaml`     | Single-host deployment: PostgreSQL, the API and the web app from their production images                                        | Docker Compose                                                      |
 | `docker/`               | Development image of the web app                                                                                                | Docker                                                              |
-| `.github/workflows/`    | CI                                                                                                                              | GitHub Actions + SonarQube Cloud                                    |
+| `.github/workflows/`    | CI, deploy to staging and production, and the monthly restore drill                                                             | GitHub Actions + SonarQube Cloud                                    |
+| `deploy/`               | Server bootstrap, edge proxy, deploy and backup scripts, and the runbook ([`deploy/README.md`](deploy/README.md))               | Bash, Caddy, systemd                                                |
+| `scripts/`              | `run-e2e.sh`: the end-to-end suite against the production images, as in CI                                                      | Bash                                                                |
+| `docs/agents/`          | How coding agents work on this repository: process, role briefs, review checklist                                               | Markdown                                                            |
 
 ## Prerequisites
 
@@ -73,6 +76,8 @@ Plain `docker compose up -d` still starts only the database.
 ## End-to-end tests
 
 Playwright tests in [`web/e2e/`](web/e2e) drive the real UI against the real API and PostgreSQL. They start no servers and **reset the database before each test**: they delete every initiative (and everything under it), every account except the owner's, and the sign-in tokens and Google identities (the owner and its sessions stay). Point them only at a disposable database.
+
+The quickest way to run them is `scripts/run-e2e.sh`, which does what CI does: it builds the production images, starts them with `compose.prod.yaml` and `compose.ci.yaml` under a separate project name, runs the suite, and removes the stack (set `KEEP_STACK=1` to keep it). Extra arguments go to Playwright, such as `scripts/run-e2e.sh e2e/auth.spec.ts`. To run the tests against servers you start yourself instead:
 
 1. Start the database, the API, the frontend and Mailpit as in [Running locally](#running-locally). The API needs `BOULEPLAN_OWNER_EMAIL` equal to `E2E_OWNER_EMAIL` and the test emails in `BOULEPLAN_INVITED_EMAILS` (`ana@example.test`, `bruno@example.test`).
 2. Install the browser once: `cd web && pnpm exec playwright install chromium`.
@@ -138,7 +143,7 @@ Every push to `main` and every pull request runs the [`CI`](.github/workflows/ci
 2. **Web**: Prettier, ESLint (zero warnings), type checking, tests with coverage, and the production build.
 3. **E2E**: builds both production images, starts them with PostgreSQL through `compose.prod.yaml` (plus `compose.ci.yaml`, which publishes the database port for the test reset), and runs the Playwright tests against the web container.
 4. **Sonar**: merges coverage from both sides and runs SonarQube Cloud. The job fails if the quality gate fails.
-5. **Deploy config**: `actionlint` on the workflows, `shellcheck` on `deploy/**/*.sh`, `caddy validate` on the edge config (with a generated site file per environment), and `docker compose config` on the server compose for both environments.
+5. **Deploy config**: `actionlint` on the workflows, `shellcheck` on the scripts in `deploy/` and `scripts/`, `caddy validate` on the edge config (with a generated site file per environment), and `docker compose config` on the server compose for both environments.
 6. **arm64**: builds both production images on an arm64 runner, starts them with `compose.prod.yaml` plus `compose.ci.yaml`, and expects 200 from `/healthz` and `/entrar`.
 
 After CI is green on `main`, the [`Deploy`](.github/workflows/deploy.yml) workflow publishes the images, deploys staging, and deploys production after a reviewer approves. The monthly [`Restore drill`](.github/workflows/restore-drill.yml) restores the newest backup into a throwaway database. Both are covered in the [runbook](deploy/README.md).
@@ -163,4 +168,5 @@ Everything in this repository (code, comments, tests, docs, commits and pull req
 
 - Product, data model and roadmap: Notion ("bouléplan" page).
 - UI: the Bouléplan Design System.
+- Working with coding agents: [`AGENTS.md`](AGENTS.md) (rules) and [`docs/agents/`](docs/agents/README.md) (process, role briefs, review checklist).
 - Architecture decisions: `docs/adr/`, once they start coming up regularly.
