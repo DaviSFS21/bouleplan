@@ -13,6 +13,7 @@ Traps that cost time before. Most apply anywhere; the last section applies to cl
 - Always use `./gradlew --no-daemon …`, and never `--stop`: other agents may share the machine.
 - Tests start PostgreSQL through Dev Services, so Docker must be running.
 - Empty configuration strings count as missing in SmallRye Config. Inject optional settings as `Optional<String>`.
+- A file a tool writes during a task must be one of the task's declared outputs, or a run restored from the build cache will not have it. `build/jacoco-report` is declared on `test` for this reason: without it, a commit that left `api/` untouched sent Sonar no API coverage, and the gate failed on `main`.
 
 ## Sonar rules we keep hitting
 
