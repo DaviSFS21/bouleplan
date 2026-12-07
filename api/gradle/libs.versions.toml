@@ -7,7 +7,7 @@ assertj = "3.27.7"
 checkstyle = "14.4.0"
 pmd = "7.29.0"
 jacoco = "0.8.16"
-sentry = "8.64.0"
+sentry = "8.65.0"
 
 [libraries]
 quarkus-bom = { module = "io.quarkus.platform:quarkus-bom", version.ref = "quarkus" }
