@@ -101,9 +101,24 @@
   .epic {
     min-height: 44px;
     padding-block: var(--space-3);
+    padding-right: calc(var(--space-10) + var(--space-10));
   }
 
   .actions {
+    top: 50%;
+    opacity: 1;
+    transform: translateY(-50%);
+  }
+
+  .count {
+    top: 50%;
+    right: var(--space-10);
+    transform: translateY(-50%);
+  }
+
+  .row:hover .count,
+  .row:focus-within .count,
+  .row:has([aria-expanded='true']) .count {
     opacity: 1;
   }
 }
