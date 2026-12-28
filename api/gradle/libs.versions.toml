@@ -1,5 +1,5 @@
 [versions]
-quarkus = "3.33.4.2"
+quarkus = "3.33.5"
 spotless = "8.11.0"
 google-java-format = "2.0.0"
 archunit = "1.5.1"
