@@ -13,6 +13,9 @@
     <exclude name="ImplicitFunctionalInterface"/>
     <!-- AssertJ tests check several properties of one outcome; splitting them hides the intent. -->
     <exclude name="UnitTestContainsTooManyAsserts"/>
+    <!-- Tests loop over every endpoint or repeat concurrency rounds, and use try/finally to undo
+         database changes; unrolling them would duplicate the assertions. -->
+    <exclude name="ControlFlowInTest"/>
   </rule>
 
   <rule ref="category/java/codestyle.xml">
