@@ -24,6 +24,7 @@ final class TaskCommands {
         Change.absent(),
         Change.absent(),
         Change.absent(),
+        Change.absent(),
         Change.absent());
   }
 
@@ -37,6 +38,7 @@ final class TaskCommands {
         Change.absent(),
         Change.absent(),
         Change.of(epicId),
+        Change.absent(),
         Change.absent());
   }
 }

@@ -34,6 +34,8 @@
   flex-direction: column;
   box-sizing: border-box;
   min-width: 208px;
+  max-height: calc(100dvh - var(--space-4));
+  overflow-y: auto;
   padding: var(--space-1);
   border-radius: var(--radius-md);
   background: var(--papel-flutuante);

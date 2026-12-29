@@ -841,7 +841,7 @@ export interface components {
             isBlocked?: boolean;
             /**
              * Format: uuid
-             * @description An active named epic of the same initiative; null is the implicit epic
+             * @description An active named epic of the task's initiative; null is the implicit epic
              */
             epicId?: string | null;
             /**
@@ -849,6 +849,11 @@ export interface components {
              * @description A Monday
              */
             plannedWeekStart?: string | null;
+            /**
+             * Format: uuid
+             * @description Moves the task; without epicId it lands in the implicit epic
+             */
+            initiativeId?: string;
         };
         User: {
             id: components["schemas"]["UUID"];

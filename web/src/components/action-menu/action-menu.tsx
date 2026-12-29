@@ -41,6 +41,8 @@ export interface ActionMenuRadio {
 }
 
 export interface ActionMenuGroup {
+  // Tells apart groups that share a name.
+  id?: string;
   group: string;
   items: readonly ActionMenuRadio[];
 }
@@ -64,7 +66,7 @@ interface ActionMenuProps {
 function entryKey(entry: ActionMenuEntry, index: number): string {
   if ('separator' in entry) return `separator-${String(index)}`;
   if ('heading' in entry) return `heading-${entry.heading}`;
-  if ('group' in entry) return `group-${entry.group}`;
+  if ('group' in entry) return `group-${entry.id ?? entry.group}`;
   return entry.label;
 }
 

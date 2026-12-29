@@ -10,6 +10,7 @@ import { PHONE, findVeil, setViewport } from '@/test/viewport';
 import { server } from '@/test/server';
 import { serveTaskApi, type TaskBackend } from '@/test/task-backend';
 import {
+  horta,
   card,
   demolicao,
   paint,
@@ -338,72 +339,128 @@ describe('the priority', () => {
   });
 });
 
-describe('the epic', () => {
-  it('lists the named epics and "Sem épico", with the current one checked', async () => {
+describe('the initiative and epic', () => {
+  it('groups "Sem épico" and the named epics by initiative, with the current place checked', async () => {
     const { user } = await openTask(paint);
 
-    await user.click(await inPanel().findByRole('button', { name: 'Épico: Épico 2 · Piso' }));
+    await user.click(
+      await inPanel().findByRole('button', { name: 'Iniciativa: Reforma › Épico 2 · Piso' }),
+    );
 
     expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual([
       'Sem épico',
       'Épico 1 · Demolição',
       'Épico 2 · Piso',
+      'Sem épico',
     ]);
     expect(screen.getByRole('menuitemradio', { name: 'Épico 2 · Piso' })).toBeChecked();
   });
 
   it('moves the task to another epic of the initiative', async () => {
     const { backend, user } = await openTask(paint);
-    await inPanel().findByRole('button', { name: 'Épico: Épico 2 · Piso' });
+    await inPanel().findByRole('button', { name: 'Iniciativa: Reforma › Épico 2 · Piso' });
 
-    await chooseFrom(user, 'Épico: Épico 2 · Piso', 'menuitemradio', 'Épico 1 · Demolição');
+    await chooseFrom(
+      user,
+      'Iniciativa: Reforma › Épico 2 · Piso',
+      'menuitemradio',
+      'Épico 1 · Demolição',
+    );
 
     await waitFor(() => {
       expect(patches(backend)).toEqual([{ epicId: demolicao.id }]);
     });
-    expect(inPanel().getByRole('button', { name: 'Épico: Épico 1 · Demolição' })).toBeVisible();
+    expect(
+      inPanel().getByRole('button', { name: 'Iniciativa: Reforma › Épico 1 · Demolição' }),
+    ).toBeVisible();
     expect(inPanel().getByRole('link', { name: 'Épico 1 · Demolição' })).toBeVisible();
   });
 
   it('sends null for "Sem épico" and drops the epic from the path', async () => {
     const { backend, user } = await openTask(paint);
-    await inPanel().findByRole('button', { name: 'Épico: Épico 2 · Piso' });
+    await inPanel().findByRole('button', { name: 'Iniciativa: Reforma › Épico 2 · Piso' });
 
-    await chooseFrom(user, 'Épico: Épico 2 · Piso', 'menuitemradio', 'Sem épico');
+    await user.click(
+      inPanel().getByRole('button', { name: 'Iniciativa: Reforma › Épico 2 · Piso' }),
+    );
+    await user.click(
+      within(screen.getByRole('group', { name: 'Reforma' })).getByRole('menuitemradio', {
+        name: 'Sem épico',
+      }),
+    );
 
     await waitFor(() => {
       expect(patches(backend)).toEqual([{ epicId: null }]);
     });
-    expect(inPanel().getByRole('button', { name: 'Épico: Sem épico' })).toBeVisible();
+    expect(
+      inPanel().getByRole('button', { name: 'Iniciativa: Reforma › Sem épico' }),
+    ).toBeVisible();
     expect(inPanel().queryByRole('link', { name: /Épico \d/ })).not.toBeInTheDocument();
+  });
+
+  it('moves the task to another initiative, without an epic', async () => {
+    const { backend, user } = await openTask(paint);
+    await user.click(
+      await inPanel().findByRole('button', { name: 'Iniciativa: Reforma › Épico 2 · Piso' }),
+    );
+
+    await user.click(
+      within(screen.getByRole('group', { name: 'Horta' })).getByRole('menuitemradio', {
+        name: 'Sem épico',
+      }),
+    );
+
+    await waitFor(() => {
+      expect(patches(backend)).toEqual([{ initiativeId: horta.id, epicId: null }]);
+    });
+    expect(inPanel().getByRole('button', { name: 'Iniciativa: Horta › Sem épico' })).toBeVisible();
+    expect(inPanel().getByRole('link', { name: 'Horta' })).toBeVisible();
   });
 
   it('saves nothing for the epic it is already in', async () => {
     const { backend, user } = await openTask(paint);
-    await inPanel().findByRole('button', { name: 'Épico: Épico 2 · Piso' });
+    await inPanel().findByRole('button', { name: 'Iniciativa: Reforma › Épico 2 · Piso' });
 
-    await chooseFrom(user, 'Épico: Épico 2 · Piso', 'menuitemradio', 'Épico 2 · Piso');
+    await chooseFrom(
+      user,
+      'Iniciativa: Reforma › Épico 2 · Piso',
+      'menuitemradio',
+      'Épico 2 · Piso',
+    );
 
     expect(patches(backend)).toEqual([]);
   });
 
   it('rolls back with the message when the epic no longer exists', async () => {
     const { user } = await openTask(paint);
-    await inPanel().findByRole('button', { name: 'Épico: Épico 2 · Piso' });
+    await inPanel().findByRole('button', { name: 'Iniciativa: Reforma › Épico 2 · Piso' });
     failPatches('http.404', 404);
 
-    await chooseFrom(user, 'Épico: Épico 2 · Piso', 'menuitemradio', 'Sem épico');
+    await user.click(
+      inPanel().getByRole('button', { name: 'Iniciativa: Reforma › Épico 2 · Piso' }),
+    );
+    await user.click(
+      within(screen.getByRole('group', { name: 'Reforma' })).getByRole('menuitemradio', {
+        name: 'Sem épico',
+      }),
+    );
 
-    expect(await inPanel().findByText('Esse épico não existe mais.')).toBeVisible();
-    expect(inPanel().getByRole('button', { name: 'Épico: Épico 2 · Piso' })).toBeVisible();
+    expect(await inPanel().findByText('Esse destino não existe mais.')).toBeVisible();
+    expect(
+      inPanel().getByRole('button', { name: 'Iniciativa: Reforma › Épico 2 · Piso' }),
+    ).toBeVisible();
   });
 
   it('starts at "Sem épico" for a task in the implicit epic', async () => {
     const { user } = await openTask(sand);
 
-    await user.click(inPanel().getByRole('button', { name: 'Épico: Sem épico' }));
+    await user.click(inPanel().getByRole('button', { name: 'Iniciativa: Reforma › Sem épico' }));
 
-    expect(screen.getByRole('menuitemradio', { name: 'Sem épico' })).toBeChecked();
+    expect(
+      within(screen.getByRole('group', { name: 'Reforma' })).getByRole('menuitemradio', {
+        name: 'Sem épico',
+      }),
+    ).toBeChecked();
   });
 
   it('says "Carregando" while the epics load', async () => {
@@ -417,9 +474,9 @@ describe('the epic', () => {
     renderWithQuery(<InitiativesScreen />);
     await screen.findByRole('complementary', { name: 'Tarefa' });
 
-    expect(await inPanel().findByRole('button', { name: 'Épico: Carregando' })).toHaveTextContent(
-      'Carregando…',
-    );
+    expect(
+      await inPanel().findByRole('button', { name: 'Iniciativa: Reforma › Carregando' }),
+    ).toHaveTextContent('Reforma › Carregando…');
   });
 });
 

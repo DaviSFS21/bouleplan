@@ -126,15 +126,42 @@ test('moves a task between epics of its initiative', async ({ page }) => {
   ).toBeVisible();
 
   await card(page, 'Comprar tinta').click();
-  await panel(page).getByRole('button', { name: 'Épico: Sem épico', exact: true }).click();
+  await panel(page)
+    .getByRole('button', { name: 'Iniciativa: Reforma › Sem épico', exact: true })
+    .click();
   await page.getByRole('menuitemradio', { name: 'Épico 1 · Demolição', exact: true }).click();
 
   await expect(
-    panel(page).getByRole('button', { name: 'Épico: Épico 1 · Demolição', exact: true }),
+    panel(page).getByRole('button', {
+      name: 'Iniciativa: Reforma › Épico 1 · Demolição',
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(
     panel(page).getByRole('link', { name: 'Épico 1 · Demolição', exact: true }),
   ).toBeVisible();
+});
+
+test('moves a task to another initiative and keeps it after a reload', async ({ page }) => {
+  await createInitiative(page, 'Horta');
+  await seed(page);
+  await card(page, 'Comprar tinta').click();
+
+  await panel(page)
+    .getByRole('button', { name: 'Iniciativa: Reforma › Sem épico', exact: true })
+    .click();
+  await page
+    .getByRole('group', { name: 'Horta', exact: true })
+    .getByRole('menuitemradio', { name: 'Sem épico', exact: true })
+    .click();
+
+  const moved = panel(page).getByRole('button', {
+    name: 'Iniciativa: Horta › Sem épico',
+    exact: true,
+  });
+  await expect(moved).toBeVisible();
+  await page.reload();
+  await expect(moved).toBeVisible();
 });
 
 test('autosaves the description, which survives a reload', async ({ page }) => {
