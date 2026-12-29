@@ -274,6 +274,7 @@ export function TaskPanel({
         key={`title-${task.id}-${String(resets.title)}`}
         label="Título da tarefa"
         variant="title"
+        wrap
         value={task.title}
         maxLength={TITLE_MAX_LENGTH}
         focusSignal={titleFocus}

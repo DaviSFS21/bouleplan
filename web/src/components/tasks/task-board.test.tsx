@@ -404,3 +404,43 @@ describe('changing the selection', () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe('quick create keys and save button', () => {
+  async function openField() {
+    const user = userEvent.setup();
+    await renderBoard();
+    await user.click(within(column('A fazer')).getByRole('button', { name: '+ Nova tarefa' }));
+    const field = within(column('A fazer')).getByRole('textbox', { name: 'Título da nova tarefa' });
+    await user.type(field, 'Montar suporte');
+    return { user, field };
+  }
+
+  it('creates with Ctrl+Enter', async () => {
+    const { user, field } = await openField();
+
+    await user.keyboard('{Control>}{Enter}{/Control}');
+
+    expect(await screen.findByRole('article', { name: 'Montar suporte' })).toBeVisible();
+    await waitFor(() => {
+      expect(field).toHaveValue('');
+    });
+  });
+
+  it('creates with Enter while the initiative select has focus', async () => {
+    const { user } = await openField();
+    await user.tab();
+    expect(screen.getByRole('combobox', { name: 'Iniciativa da nova tarefa' })).toHaveFocus();
+
+    await user.keyboard('{Enter}');
+
+    expect(await screen.findByRole('article', { name: 'Montar suporte' })).toBeVisible();
+  });
+
+  it('creates with the save button', async () => {
+    const { user } = await openField();
+
+    await user.click(within(column('A fazer')).getByRole('button', { name: 'Salvar tarefa' }));
+
+    expect(await screen.findByRole('article', { name: 'Montar suporte' })).toBeVisible();
+  });
+});
