@@ -347,3 +347,35 @@ test.describe('on a phone', () => {
     );
   });
 });
+
+for (const size of [
+  { width: 1920, height: 900 },
+  { width: 900, height: 800 },
+]) {
+  test(`fills the ${String(size.width)}px screen and scrolls the week and the tray apart`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await seedInitiative(
+      page.request,
+      'Reforma',
+      Array.from({ length: 20 }, (_, index) => ({ title: `Tarefa ${String(index + 1)}` })),
+    );
+    await page.goto('/semana');
+    await expect(week(page)).toBeVisible();
+
+    const overflow = await page.evaluate(
+      () => (document.scrollingElement?.scrollHeight ?? 0) - window.innerHeight,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    const view = await week(page).boundingBox();
+    if (!view) throw new Error('The week must be on screen.');
+    expect(size.height - (view.y + view.height)).toBeLessThanOrEqual(32);
+
+    if (size.width >= 1024) {
+      const tray = page.locator('[data-planner-tray]');
+      const scrolls = await tray.evaluate((element) => element.scrollHeight > element.clientHeight);
+      expect(scrolls).toBe(true);
+    }
+  });
+}
