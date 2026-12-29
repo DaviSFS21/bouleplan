@@ -14,7 +14,9 @@ public enum InitiativeColor {
   BLUE("azul"),
   PURPLE("roxo"),
   PINK("rosa"),
-  BROWN("marrom");
+  BROWN("marrom"),
+  TERRACOTTA("terracota"),
+  RED("vermelho");
 
   private final String token;
 

@@ -1,6 +1,6 @@
 .colors {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  grid-template-columns: repeat(10, 1fr);
   gap: 10px;
   padding: var(--space-2) 10px;
 }

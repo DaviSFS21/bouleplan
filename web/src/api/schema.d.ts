@@ -662,7 +662,7 @@ export interface components {
             /** Format: date */
             overallDeadline: string | null;
             /** @enum {string} */
-            color: "amarelo" | "lima" | "verde" | "turquesa" | "azul" | "roxo" | "rosa" | "marrom";
+            color: "amarelo" | "lima" | "verde" | "turquesa" | "azul" | "roxo" | "rosa" | "marrom" | "terracota" | "vermelho";
             /** @enum {string} */
             origin: "native";
             createdAt: components["schemas"]["OffsetDateTime"];
@@ -814,7 +814,7 @@ export interface components {
             /** Format: date */
             overallDeadline?: string | null;
             /** @enum {string} */
-            color?: "amarelo" | "lima" | "verde" | "turquesa" | "azul" | "roxo" | "rosa" | "marrom";
+            color?: "amarelo" | "lima" | "verde" | "turquesa" | "azul" | "roxo" | "rosa" | "marrom" | "terracota" | "vermelho";
         };
         UpdateScheduledItemRequest: {
             /** Format: date */

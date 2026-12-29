@@ -235,7 +235,9 @@
                             "azul",
                             "roxo",
                             "rosa",
-                            "marrom"
+                            "marrom",
+                            "terracota",
+                            "vermelho"
                         ]
                     },
                     "origin": {
@@ -737,7 +739,9 @@
                             "azul",
                             "roxo",
                             "rosa",
-                            "marrom"
+                            "marrom",
+                            "terracota",
+                            "vermelho"
                         ]
                     }
                 }

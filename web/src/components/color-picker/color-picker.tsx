@@ -12,6 +12,8 @@ export const COLOR_TOKENS = [
   'roxo',
   'rosa',
   'marrom',
+  'terracota',
+  'vermelho',
 ] as const;
 
 export type ColorToken = (typeof COLOR_TOKENS)[number];
@@ -25,6 +27,8 @@ const COLOR_NAMES: Record<ColorToken, string> = {
   roxo: 'Roxo',
   rosa: 'Rosa',
   marrom: 'Marrom',
+  terracota: 'Terracota',
+  vermelho: 'Vermelho',
 };
 
 export function colorName(token: ColorToken): string {
