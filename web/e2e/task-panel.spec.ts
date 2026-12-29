@@ -194,3 +194,25 @@ test('adds and removes a blocker and refuses a cycle', async ({ page }) => {
     .click();
   await expect(card(page, 'Pintar teto').getByText('esperando 1', { exact: true })).toHaveCount(0);
 });
+
+test('opens the blocker search over the panel without pushing it down', async ({ page }) => {
+  await seed(page);
+  await card(page, 'Comprar tinta').click();
+
+  const below = panel(page).getByText('Bloqueada por', { exact: true }).first();
+  const before = await below.boundingBox();
+  await group(page, 'Bloqueia').getByRole('button', { name: '+ Adicionar', exact: true }).click();
+
+  const options = panel(page).getByRole('listbox', { name: 'Buscar tarefa para bloquear' });
+  await expect(options).toBeVisible();
+  expect((await below.boundingBox())?.y).toBe(before?.y);
+  await options.getByRole('option', { name: /Lixar parede/ }).click();
+  await expect(
+    group(page, 'Bloqueia').getByRole('button', { name: 'Lixar parede', exact: true }),
+  ).toBeVisible();
+
+  const listed = await below.boundingBox();
+  await group(page, 'Bloqueia').getByRole('button', { name: '+ Adicionar', exact: true }).click();
+  await expect(group(page, 'Bloqueia').getByRole('combobox')).toBeVisible();
+  expect((await below.boundingBox())?.y).toBe(listed?.y);
+});

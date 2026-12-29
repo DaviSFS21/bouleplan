@@ -196,7 +196,12 @@
   cursor: pointer;
 }
 
+.blockers > .textButton {
+  height: 28px;
+}
+
 .combobox {
+  display: flex;
   position: relative;
   width: 100%;
 }
@@ -204,7 +209,8 @@
 .comboInput {
   box-sizing: border-box;
   width: 100%;
-  padding: 6px var(--space-2);
+  height: 28px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--borda);
   border-radius: var(--radius-sm);
   background: var(--papel);
@@ -216,6 +222,15 @@
 .comboInput:focus-visible {
   outline: 2px solid var(--tinta);
   outline-offset: 2px;
+}
+
+.options,
+.comboEmpty {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 1;
 }
 
 .options {
@@ -251,6 +266,10 @@
 
 .comboEmpty {
   margin: var(--space-1) 0 0;
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--papel);
+  box-shadow: var(--sombra-destaque);
   color: var(--tinta-muted);
   font: var(--type-meta);
 }
