@@ -24,9 +24,8 @@ describe('ColorPicker', () => {
   it('fills each swatch with its initiative token', () => {
     render(<ColorPicker label="Cor" value="verde" onChange={vi.fn()} />);
 
-    expect(screen.getByRole('radio', { name: 'Turquesa' })).toHaveStyle({
-      '--swatch': 'var(--ini-turquesa)',
-    });
+    const swatch = screen.getByRole('radio', { name: 'Turquesa' });
+    expect(swatch.style.getPropertyValue('--swatch')).toBe('var(--ini-turquesa)');
   });
 
   it('checks only the current color and makes it the only tab stop', () => {
