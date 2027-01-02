@@ -8,7 +8,7 @@ const TODAY = '2026-12-10';
 
 describe('formatDeadline', () => {
   it('formats as weekday, day and short month in pt-BR without dots', () => {
-    expect(formatDeadline('2026-12-18')).toBe('sex, 18 dez');
+    expect(formatDeadline('2026-12-18', TODAY)).toBe('sex, 18 dez');
     expect(formatDeadline('2027-01-05', '2027-06-01')).toBe('ter, 5 jan');
   });
 
