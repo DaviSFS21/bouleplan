@@ -10,8 +10,10 @@ Personal monorepo: `api/` (Quarkus) and `web/` (Next.js). Read the root `README.
 - **The full process**, with the spec template, a brief for each role, the review checklist and known environment issues, is in [`docs/agents/`](docs/agents/README.md).
 - Roadmap:
   - **Product (done, steps 1–12):** initiatives; initiative panel; phases (renamed to epics in step 11); task kanban; task panel and blockers; weekly planner (with a proposed design for the deadline-without-reserved-time alert); mobile and accessibility; Introspecto; production containers; interface polish.
-  - **Launch:** 13 accounts, sign-in and data isolation (done); 14 production and staging on one OCI VM (done; runbook in `deploy/README.md`); 15 subscription and billing; 16 landing page and closed beta; 17 legal review (terms, privacy policy and LGPD, including the data processors listed in the step 14 pull request).
-  - Integrations and AI are out of scope.
+  - **Launch:** 13 accounts, sign-in and data isolation (done); 14 production and staging on one OCI VM (done; runbook in `deploy/README.md`).
+  - **Integrations and AI (next):** 15 two-way Google Calendar sync; 16 initial MCP server.
+  - **Then:** 17 subscription and billing; 18 landing page and closed beta; 19 legal review (terms, privacy policy and LGPD, including the data processors listed in the step 14 pull request and those added by steps 15 and 16).
+  - Read-only integrations (Jira, Notion, Businessmap) and in-app AI are out of scope.
 - Each roadmap step gets its own branch and pull request. Branches are named `step-N/topic` in English kebab-case (for example `step-1/foundation`, `step-2/create-initiatives`). Choose the name before the first push: renaming a branch on GitHub by deleting it closes its open pull request. Open the pull request as a **draft** as soon as the step starts, keep its sub-step checklist up to date, and mark it ready for review only when the step is done.
 - **Vertical slices**: one feature end to end (domain → API → screen) at a time.
 - **TDD**: write the test before the code.
