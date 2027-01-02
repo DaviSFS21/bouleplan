@@ -235,7 +235,9 @@
                             "azul",
                             "roxo",
                             "rosa",
-                            "marrom"
+                            "marrom",
+                            "terracota",
+                            "vermelho"
                         ]
                     },
                     "origin": {
@@ -737,7 +739,9 @@
                             "azul",
                             "roxo",
                             "rosa",
-                            "marrom"
+                            "marrom",
+                            "terracota",
+                            "vermelho"
                         ]
                     }
                 }
@@ -828,7 +832,7 @@
                             "string",
                             "null"
                         ],
-                        "description": "An active named epic of the same initiative; null is the implicit epic",
+                        "description": "An active named epic of the task's initiative; null is the implicit epic",
                         "format": "uuid"
                     },
                     "plannedWeekStart": {
@@ -838,6 +842,11 @@
                         ],
                         "description": "A Monday",
                         "format": "date"
+                    },
+                    "initiativeId": {
+                        "type": "string",
+                        "description": "Moves the task; without epicId it lands in the implicit epic",
+                        "format": "uuid"
                     }
                 }
             },

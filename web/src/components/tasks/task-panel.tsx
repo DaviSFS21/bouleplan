@@ -2,7 +2,7 @@
 
 import { ChevronDown } from 'lucide-react';
 import { useState, type MouseEvent, type ReactNode } from 'react';
-import { useEpics } from '@/api/epics';
+import { useManyEpics } from '@/api/epics';
 import {
   INVALID_EFFORT_MESSAGE,
   BLANK_TASK_TITLE_MESSAGE,
@@ -79,8 +79,9 @@ export function TaskPanel({
   const update = useUpdateTask();
   const addBlocker = useAddBlocker();
   const removeBlocker = useRemoveBlocker();
-  const epicsQuery = useEpics(task.initiativeId);
-  const epics = epicsQuery.data;
+  const initiativeIds = [...initiativeNames.keys()];
+  const epicLists = useManyEpics(initiativeIds);
+  const epics = epicLists[initiativeIds.indexOf(task.initiativeId)];
   const clock = useMinuteClock(now);
   const [errors, setErrors] = useState<Errors>({});
   const [boundId, setBoundId] = useState(task.id);
@@ -198,36 +199,42 @@ export function TaskPanel({
     />
   );
 
-  const epicMenu = (
+  const placeText = `${initiativeName} › ${epicText ?? (task.epicId === null ? 'Sem épico' : 'Carregando…')}`;
+
+  function moveTo(initiativeId: string, epicId: string | null) {
+    if (initiativeId !== task.initiativeId) void save('epicId', { initiativeId, epicId });
+    else if (epicId !== task.epicId) void save('epicId', { epicId });
+  }
+
+  const placeMenu = (
     <ActionMenu
-      label={`Épico: ${epicText ?? (task.epicId === null ? 'Sem épico' : 'Carregando')}`}
+      label={`Iniciativa: ${placeText.replace('…', '')}`}
       trigger={{
         className: styles.valueButton ?? '',
         children: (
           <>
-            {epicText ?? (task.epicId === null ? 'Sem épico' : 'Carregando…')}
+            {placeText}
             <Icon icon={ChevronDown} size={14} aria-hidden="true" />
           </>
         ),
       }}
-      items={[
-        {
-          group: 'Épico',
-          items: [
-            { name: 'Sem épico', target: null },
-            ...(epics ?? []).map((item, position) => ({
-              name: epicLabel(position, item.name),
-              target: item.id,
-            })),
-          ].map(({ name, target }) => ({
-            label: name,
-            checked: task.epicId === target,
-            onSelect: () => {
-              if (task.epicId !== target) void save('epicId', { epicId: target });
-            },
+      items={initiativeIds.map((initiativeId, index) => ({
+        id: initiativeId,
+        group: initiativeNames.get(initiativeId) ?? '',
+        items: [
+          { name: 'Sem épico', target: null },
+          ...(epicLists[index] ?? []).map((item, position) => ({
+            name: epicLabel(position, item.name),
+            target: item.id,
           })),
-        },
-      ]}
+        ].map(({ name, target }) => ({
+          label: name,
+          checked: task.initiativeId === initiativeId && task.epicId === target,
+          onSelect: () => {
+            moveTo(initiativeId, target);
+          },
+        })),
+      }))}
     />
   );
 
@@ -274,6 +281,7 @@ export function TaskPanel({
         key={`title-${task.id}-${String(resets.title)}`}
         label="Título da tarefa"
         variant="title"
+        wrap
         value={task.title}
         maxLength={TITLE_MAX_LENGTH}
         focusSignal={titleFocus}
@@ -301,7 +309,7 @@ export function TaskPanel({
           />
         </Row>
         {errorLine('priority')}
-        <Row label="Épico">{epicMenu}</Row>
+        <Row label="Iniciativa">{placeMenu}</Row>
         {errorLine('epicId')}
         <Row label="Prazo">
           <DeadlineField

@@ -4,6 +4,7 @@ import { CircleAlert } from 'lucide-react';
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ChangeEvent,
@@ -19,6 +20,8 @@ interface InlineTextProps {
   value: string;
   onCommit: (value: string) => void;
   multiline?: boolean;
+  // A single-line value that breaks onto more lines instead of scrolling sideways.
+  wrap?: boolean;
   variant?: 'title' | 'body';
   maxLength?: number;
   placeholder?: string;
@@ -33,6 +36,7 @@ export function InlineText({
   value,
   onCommit,
   multiline = false,
+  wrap = false,
   variant = 'body',
   maxLength,
   placeholder,
@@ -55,13 +59,21 @@ export function InlineText({
     field.current?.select();
   }, [focusSignal]);
 
+  useLayoutEffect(() => {
+    const element = field.current;
+    if (!wrap || !element) return;
+    element.style.height = 'auto';
+    if (element.scrollHeight > 0) element.style.height = `${String(element.scrollHeight)}px`;
+  }, [draft, wrap]);
+
   if (value !== syncedValue) {
     setSyncedValue(value);
     setDraft(value);
   }
 
   function handleChange(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
-    setDraft(event.target.value);
+    const text = event.target.value;
+    setDraft(wrap ? text.replaceAll(/[\r\n]+/g, ' ') : text);
     setValidation(null);
   }
 
@@ -117,7 +129,11 @@ export function InlineText({
 
   return (
     <div className={styles.wrapper}>
-      {multiline ? <textarea {...shared} rows={3} /> : <input {...shared} type="text" />}
+      {multiline || wrap ? (
+        <textarea {...shared} rows={multiline ? 3 : 1} />
+      ) : (
+        <input {...shared} type="text" />
+      )}
       {shownError ? (
         <p id={errorId} role="alert" className={styles.error}>
           <Icon icon={CircleAlert} size={14} />

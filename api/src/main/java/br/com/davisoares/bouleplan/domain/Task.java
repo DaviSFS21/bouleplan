@@ -163,7 +163,7 @@ public class Task extends PanacheEntityBase {
     blocked = isBlocked;
   }
 
-  /** Moves the task to another epic; the caller guarantees it belongs to the same initiative. */
+  /** Moves the task to another epic, which may belong to another initiative of the same user. */
   public void moveToEpic(Epic newEpic) {
     epic = newEpic;
   }

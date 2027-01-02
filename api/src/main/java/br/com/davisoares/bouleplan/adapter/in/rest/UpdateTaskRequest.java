@@ -35,7 +35,8 @@ public record UpdateTaskRequest(
     @Schema(
             implementation = String.class,
             format = "uuid",
-            description = "An active named epic of the same initiative; null is the implicit epic",
+            description =
+                "An active named epic of the task's initiative; null is the implicit epic",
             nullable = true)
         UUID epicId,
     @Schema(
@@ -43,4 +44,9 @@ public record UpdateTaskRequest(
             format = "date",
             description = "A Monday",
             nullable = true)
-        LocalDate plannedWeekStart) {}
+        LocalDate plannedWeekStart,
+    @Schema(
+            implementation = String.class,
+            format = "uuid",
+            description = "Moves the task; without epicId it lands in the implicit epic")
+        UUID initiativeId) {}

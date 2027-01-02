@@ -20,6 +20,7 @@ final class UpdateTaskParser {
           "status",
           "isBlocked",
           "epicId",
+          "initiativeId",
           "plannedWeekStart");
 
   private UpdateTaskParser() {}
@@ -35,6 +36,7 @@ final class UpdateTaskParser {
         JsonFields.required(JsonFields.token(root, "status", TaskStatus::findByToken)),
         JsonFields.required(JsonFields.bool(root, "isBlocked")),
         JsonFields.uuid(root, "epicId"),
-        JsonFields.date(root, "plannedWeekStart"));
+        JsonFields.date(root, "plannedWeekStart"),
+        JsonFields.required(JsonFields.uuid(root, "initiativeId")));
   }
 }

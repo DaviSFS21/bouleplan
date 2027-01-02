@@ -24,6 +24,8 @@ public record UpdateInitiativeRequest(
               "azul",
               "roxo",
               "rosa",
-              "marrom"
+              "marrom",
+              "terracota",
+              "vermelho"
             })
         String color) {}

@@ -131,8 +131,8 @@ describe('task messages', () => {
     ],
     ['deadline', 'internal', 'Não foi possível salvar o prazo. Tente de novo.'],
     ['isBlocked', 'internal', 'Não foi possível atualizar o bloqueio. Tente de novo.'],
-    ['epicId', 'http.404', 'Esse épico não existe mais.'],
-    ['epicId', 'internal', 'Não foi possível mudar o épico. Tente de novo.'],
+    ['epicId', 'http.404', 'Esse destino não existe mais.'],
+    ['epicId', 'internal', 'Não foi possível mudar a tarefa de lugar. Tente de novo.'],
     ['plannedWeekStart', 'task.planned-week.invalid', 'Escolha uma semana válida.'],
     ['plannedWeekStart', 'internal', 'Não foi possível salvar a semana. Tente de novo.'],
   ] as const)('maps %s failures with %s when updating', (field, code, message) => {

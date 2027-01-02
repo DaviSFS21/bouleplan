@@ -192,3 +192,15 @@
     position: static;
   }
 }
+
+@media (min-width: 768px) {
+  .scroller {
+    min-height: 0;
+  }
+
+  .week {
+    grid-template-rows: var(--head) max-content max-content;
+    min-height: 0;
+    max-height: none;
+  }
+}

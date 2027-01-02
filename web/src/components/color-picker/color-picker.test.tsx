@@ -3,7 +3,18 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { COLOR_TOKENS, ColorPicker, colorName } from './color-picker';
 
-const NAMES = ['Amarelo', 'Lima', 'Verde', 'Turquesa', 'Azul', 'Roxo', 'Rosa', 'Marrom'];
+const NAMES = [
+  'Amarelo',
+  'Lima',
+  'Verde',
+  'Turquesa',
+  'Azul',
+  'Roxo',
+  'Rosa',
+  'Marrom',
+  'Terracota',
+  'Vermelho',
+];
 
 describe('colorName', () => {
   it('returns the pt-BR name of every token in palette order', () => {
@@ -12,7 +23,7 @@ describe('colorName', () => {
 });
 
 describe('ColorPicker', () => {
-  it('renders a labeled radiogroup with eight named swatches', () => {
+  it('renders a labeled radiogroup with ten named swatches', () => {
     render(<ColorPicker label="Cor da iniciativa" value="verde" onChange={vi.fn()} />);
 
     expect(screen.getByRole('radiogroup', { name: 'Cor da iniciativa' })).toBeInTheDocument();
@@ -24,9 +35,8 @@ describe('ColorPicker', () => {
   it('fills each swatch with its initiative token', () => {
     render(<ColorPicker label="Cor" value="verde" onChange={vi.fn()} />);
 
-    expect(screen.getByRole('radio', { name: 'Turquesa' })).toHaveStyle({
-      '--swatch': 'var(--ini-turquesa)',
-    });
+    const swatch = screen.getByRole('radio', { name: 'Turquesa' });
+    expect(swatch.style.getPropertyValue('--swatch')).toBe('var(--ini-turquesa)');
   });
 
   it('checks only the current color and makes it the only tab stop', () => {
@@ -83,15 +93,15 @@ describe('ColorPicker', () => {
 
   it('wraps around at both ends', async () => {
     const user = userEvent.setup();
-    const { rerender } = render(<ColorPicker label="Cor" value="marrom" onChange={vi.fn()} />);
-    screen.getByRole('radio', { name: 'Marrom' }).focus();
+    const { rerender } = render(<ColorPicker label="Cor" value="vermelho" onChange={vi.fn()} />);
+    screen.getByRole('radio', { name: 'Vermelho' }).focus();
     await user.keyboard('{ArrowRight}');
     expect(screen.getByRole('radio', { name: 'Amarelo' })).toBeChecked();
 
     rerender(<ColorPicker label="Cor" value="amarelo" onChange={vi.fn()} />);
     screen.getByRole('radio', { name: 'Amarelo' }).focus();
     await user.keyboard('{ArrowLeft}');
-    expect(screen.getByRole('radio', { name: 'Marrom' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Vermelho' })).toBeChecked();
   });
 
   it('reverts the selection and cancels on Escape', async () => {

@@ -126,7 +126,7 @@ const UPDATE_TASK_MESSAGES: Readonly<Record<TaskField, Readonly<Record<string, s
   priority: {},
   status: {},
   isBlocked: {},
-  epicId: { 'http.404': 'Esse épico não existe mais.' },
+  epicId: { 'http.404': 'Esse destino não existe mais.' },
   plannedWeekStart: { 'task.planned-week.invalid': 'Escolha uma semana válida.' },
 };
 
@@ -138,7 +138,7 @@ const UPDATE_TASK_FALLBACK_MESSAGES: Readonly<Record<TaskField, string>> = {
   priority: 'Não foi possível mudar a prioridade. Tente de novo.',
   status: 'Não foi possível mover a tarefa. Tente de novo.',
   isBlocked: 'Não foi possível atualizar o bloqueio. Tente de novo.',
-  epicId: 'Não foi possível mudar o épico. Tente de novo.',
+  epicId: 'Não foi possível mudar a tarefa de lugar. Tente de novo.',
   plannedWeekStart: 'Não foi possível salvar a semana. Tente de novo.',
 };
 

@@ -36,7 +36,9 @@ public record InitiativeResponse(
               "azul",
               "roxo",
               "rosa",
-              "marrom"
+              "marrom",
+              "terracota",
+              "vermelho"
             })
         String color,
     @Schema(

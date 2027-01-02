@@ -153,3 +153,17 @@
     width: 44px;
   }
 }
+
+/* From a tablet up the page does not scroll: the week and the tray each scroll on their own. */
+@media (min-width: 768px) {
+  .screen {
+    height: calc(100dvh - var(--nav-height));
+    min-height: calc(var(--space-12) * 12);
+  }
+
+  .body {
+    flex: 1;
+    align-items: stretch;
+    min-height: 0;
+  }
+}

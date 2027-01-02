@@ -9,7 +9,7 @@ import java.util.UUID;
 
 /**
  * Partial update of a task: an absent change leaves the field alone. A {@code null} epic is the
- * implicit epic of the initiative.
+ * implicit epic of the initiative. A new initiative without an epic lands in its implicit one.
  */
 public record UpdateTaskCommand(
     Change<String> title,
@@ -20,4 +20,5 @@ public record UpdateTaskCommand(
     Change<TaskStatus> status,
     Change<Boolean> blocked,
     Change<UUID> epicId,
-    Change<LocalDate> plannedWeekStart) {}
+    Change<LocalDate> plannedWeekStart,
+    Change<UUID> initiativeId) {}

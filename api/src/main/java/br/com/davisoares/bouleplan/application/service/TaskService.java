@@ -85,10 +85,10 @@ public class TaskService
   @Transactional
   public Optional<Task> update(UUID id, UpdateTaskCommand command) {
     Optional<Task> updated;
-    if (command.epicId().present()) {
+    if (command.epicId().present() || command.initiativeId().present()) {
       updated =
           locker
-              .lockForMove(id, command.epicId().value())
+              .lockForMove(id, command.initiativeId(), command.epicId())
               .filter(move -> move.task().isActive())
               .map(move -> {
                 move.task().moveToEpic(move.target());

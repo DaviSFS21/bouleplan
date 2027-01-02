@@ -13,6 +13,7 @@ export type TaskChanges = Pick<
   components['schemas']['UpdateTaskRequest'],
   | 'title'
   | 'description'
+  | 'initiativeId'
   | 'deadline'
   | 'estimatedEffort'
   | 'priority'

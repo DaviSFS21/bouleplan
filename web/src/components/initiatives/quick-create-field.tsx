@@ -1,7 +1,15 @@
 'use client';
 
-import { CircleAlert } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { CircleAlert, Save } from 'lucide-react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { Icon } from '@/components/icon/icon';
 import { CANCEL_ON_DISMISS } from '@/components/focus-trap/cancel-editing';
 import styles from './quick-create-field.module.css';
@@ -56,6 +64,16 @@ export function QuickCreateField({
     if (openSignal > 0) setOpen(true);
   }
 
+  const wraps = variant === 'task';
+  const Control = (wraps ? 'textarea' : 'input') as 'input';
+
+  useLayoutEffect(() => {
+    const element = input.current;
+    if (!wraps || !element) return;
+    element.style.height = 'auto';
+    if (element.scrollHeight > 0) element.style.height = `${String(element.scrollHeight)}px`;
+  }, [name, open, wraps]);
+
   useEffect(() => {
     if (open) input.current?.focus();
   }, [open, openSignal]);
@@ -94,7 +112,13 @@ export function QuickCreateField({
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (pending) return;
-    if (event.key === 'Enter' && event.target === input.current && !event.nativeEvent.isComposing) {
+    // Enter on a select would reopen its options instead of saving.
+    const submits =
+      event.ctrlKey ||
+      event.metaKey ||
+      event.target === input.current ||
+      event.target instanceof HTMLSelectElement;
+    if (event.key === 'Enter' && submits && !event.nativeEvent.isComposing) {
       event.preventDefault();
       void submit();
     } else if (event.key === 'Escape') {
@@ -130,10 +154,10 @@ export function QuickCreateField({
         if (leaving && !pending && name === '') close();
       }}
     >
-      <input
+      <Control
         ref={input}
         className={error ? [styles.input, styles.inputError].join(' ') : styles.input}
-        type="text"
+        {...(wraps ? { rows: 1 } : { type: 'text' })}
         {...CANCEL_ON_DISMISS}
         maxLength={maxLength}
         placeholder={placeholder}
@@ -144,7 +168,7 @@ export function QuickCreateField({
         value={name}
         readOnly={pending}
         onChange={(event) => {
-          setName(event.target.value);
+          setName(wraps ? event.target.value.replaceAll(/[\r\n]+/g, ' ') : event.target.value);
           setError(null);
         }}
       />
@@ -155,9 +179,27 @@ export function QuickCreateField({
         </p>
       ) : null}
       {children}
-      <span id={hintId} className={styles.meta}>
-        Enter cria · Esc cancela
-      </span>
+      <div className={styles.foot}>
+        <span id={hintId} className={styles.meta}>
+          Enter cria · Esc cancela
+        </span>
+        {wraps ? (
+          <button
+            type="button"
+            className={styles.save}
+            aria-label="Salvar tarefa"
+            disabled={pending}
+            onMouseDown={(event) => {
+              event.preventDefault();
+            }}
+            onClick={() => {
+              void submit();
+            }}
+          >
+            <Icon icon={Save} size={16} />
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

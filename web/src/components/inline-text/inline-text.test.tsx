@@ -227,3 +227,31 @@ describe('InlineText trim', () => {
     expect(screen.getByRole('textbox', { name: 'Nome' })).toHaveAttribute('data-cancel-on-dismiss');
   });
 });
+
+describe('InlineText that wraps', () => {
+  it('shows a long value in a textarea and still saves on Enter and Ctrl+Enter', async () => {
+    const user = userEvent.setup();
+    const onCommit = vi.fn();
+    render(<InlineText label="Nome" value="Montar" wrap onCommit={onCommit} />);
+    const field = screen.getByRole('textbox', { name: 'Nome' });
+    expect(field.tagName).toBe('TEXTAREA');
+    expect(field).toHaveAttribute('data-cancel-on-dismiss');
+
+    await user.type(field, ' suporte{Enter}');
+    await user.type(field, ' e prateleira{Control>}{Enter}{/Control}');
+
+    expect(onCommit).toHaveBeenNthCalledWith(1, 'Montar suporte');
+    expect(onCommit).toHaveBeenNthCalledWith(2, 'Montar suporte e prateleira');
+  });
+
+  it('turns pasted line breaks into spaces', async () => {
+    const user = userEvent.setup();
+    render(<InlineText label="Nome" value="" wrap onCommit={vi.fn()} />);
+    const field = screen.getByRole('textbox', { name: 'Nome' });
+
+    await user.click(field);
+    await user.paste('Montar\nsuporte');
+
+    expect(field).toHaveValue('Montar suporte');
+  });
+});
